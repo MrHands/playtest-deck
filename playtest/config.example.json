@@ -1,0 +1,27 @@
+{
+  "outputDir": "../playtests",
+  "projects": {
+    "game": {
+      "label": "My game",
+      "repo": "",
+      "prompt": ""
+    }
+  },
+  "recording": {
+    "ffmpeg": "ffmpeg",
+    "windowsDevice": "",
+    "linuxDevice": "default",
+    "maxSeconds": 600
+  },
+  "screenshot": {
+    "linuxTool": "spectacle"
+  },
+  "whisper": {
+    "python": "",
+    "model": "small",
+    "device": "cpu",
+    "computeType": "int8",
+    "language": "auto",
+    "cpuThreads": 4
+  }
+}

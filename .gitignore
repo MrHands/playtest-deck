@@ -1,0 +1,9 @@
+.env*
+playtest/config.json
+.venv/
+playtests/
+mirabox/
+*.log
+*.tmp
+__pycache__/
+node_modules/
