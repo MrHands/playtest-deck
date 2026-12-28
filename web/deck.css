@@ -1,162 +1,162 @@
 * {
-  box-sizing: border-box;
+	box-sizing: border-box;
 }
 body {
-  color-scheme: dark;
-  margin: 0;
-  background: #101117;
-  color: #f6f5ff;
-  font: 16px system-ui;
+	color-scheme: dark;
+	margin: 0;
+	background: #101117;
+	color: #f6f5ff;
+	font: 16px system-ui;
 }
 main {
-  max-width: 970px;
-  margin: auto;
-  padding: 2vw 4vw 50px;
+	max-width: 970px;
+	margin: auto;
+	padding: 2vw 4vw 50px;
 }
 header,
 section {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	flex-wrap: wrap;
 }
 header {
-  border-bottom: 1px solid #323440;
+	border-bottom: 1px solid #323440;
 }
 h1 {
-  font-size: 25px;
-  letter-spacing: -1px;
+	font-size: 25px;
+	letter-spacing: -1px;
 }
 i {
-  color: #bbf85a;
-  font: 32px monospace;
-  vertical-align: middle;
+	color: #bbf85a;
+	font: 32px monospace;
+	vertical-align: middle;
 }
 section {
-  margin: 20px 0;
+	margin: 20px 0;
 }
 strong,
 #connection {
-  color: #bcf66c;
-  font: bold 14px monospace;
+	color: #bcf66c;
+	font: bold 14px monospace;
 }
 select,
 button,
 dialog {
-  background: #242632;
-  border: 1px solid #424557;
-  color: inherit;
-  padding: 12px 18px;
-  border-radius: 12px;
-  font: inherit;
-  max-width: 100%;
+	background: #242632;
+	border: 1px solid #424557;
+	color: inherit;
+	padding: 12px 18px;
+	border-radius: 12px;
+	font: inherit;
+	max-width: 100%;
 }
 #keys {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  padding: 15px;
-  background: #07080d;
-  border-radius: 28px;
-  box-shadow: 0 1px #404251;
+	display: grid;
+	grid-template-columns: repeat(4, 1fr);
+	gap: 14px;
+	padding: 15px;
+	background: #07080d;
+	border-radius: 28px;
+	box-shadow: 0 1px #404251;
 }
 button {
-  cursor: pointer;
+	cursor: pointer;
 }
 #keys button {
-  min-width: 0;
-  position: relative;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 14px;
-  height: clamp(135px, 19vw, 184px);
-  padding: 4px;
-  border-radius: 18px;
-  font-weight: 650;
-  background: linear-gradient(155deg, #303342, #191c26);
-  box-shadow:
-    inset 0 2px #ffffff18,
-    0 4px #11131a;
+	min-width: 0;
+	position: relative;
+	display: grid;
+	justify-items: center;
+	align-content: center;
+	gap: 14px;
+	height: clamp(135px, 19vw, 184px);
+	padding: 4px;
+	border-radius: 18px;
+	font-weight: 650;
+	background: linear-gradient(155deg, #303342, #191c26);
+	box-shadow:
+		inset 0 2px #ffffff18,
+		0 4px #11131a;
 }
 svg {
-  width: 34%;
-  max-width: 65px;
-  filter: drop-shadow(0 0 12px currentColor);
+	width: 34%;
+	max-width: 65px;
+	filter: drop-shadow(0 0 12px currentColor);
 }
 button:disabled {
-  opacity: 0.55;
-  cursor: default;
+	opacity: 0.55;
+	cursor: default;
 }
 button:enabled:hover,
 button:focus-visible {
-  outline: 2px solid #c9fc76;
+	outline: 2px solid #c9fc76;
 }
 button:enabled:active {
-  transform: translateY(3px);
+	transform: translateY(3px);
 }
 #keys .live {
-  background: #802638;
-  border-color: #ff8594;
+	background: #802638;
+	border-color: #ff8594;
 }
 label,
 small,
 #hint,
 #log {
-  color: #b4b8cb;
-  font-size: 14px;
+	color: #b4b8cb;
+	font-size: 14px;
 }
 input {
-  accent-color: #bbf85a;
+	accent-color: #bbf85a;
 }
 h2 {
-  font-size: 19px;
-  margin: 0;
+	font-size: 19px;
+	margin: 0;
 }
 article {
-  padding: 14px 0;
-  border-top: 1px solid #333542;
-  overflow-wrap: anywhere;
-  line-height: 1.7;
+	padding: 14px 0;
+	border-top: 1px solid #333542;
+	overflow-wrap: anywhere;
+	line-height: 1.7;
 }
 b {
-  color: white;
+	color: white;
 }
 #error,
 .bad {
-  color: #ff95a4;
+	color: #ff95a4;
 }
 dialog {
-  width: 760px;
+	width: 760px;
 }
 dialog::backdrop {
-  background: #000a;
+	background: #000a;
 }
 pre {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 #close {
-  float: right;
+	float: right;
 }
 @media (max-width: 650px) {
-  #keys {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-    padding: 10px;
-  }
-  main {
-    padding: 12px;
-  }
-  section {
-    margin: 14px 0;
-  }
-  #keys button {
-    height: 115px;
-    font-size: 14px;
-  }
-  svg {
-    width: 42px;
-  }
+	#keys {
+		grid-template-columns: repeat(2, 1fr);
+		gap: 10px;
+		padding: 10px;
+	}
+	main {
+		padding: 12px;
+	}
+	section {
+		margin: 14px 0;
+	}
+	#keys button {
+		height: 115px;
+		font-size: 14px;
+	}
+	svg {
+		width: 42px;
+	}
 }

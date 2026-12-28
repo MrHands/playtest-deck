@@ -1,16 +1,25 @@
 {
-  "name": "playtest-deck",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=22.12"
-  },
-  "scripts": {
-    "setup": "node playtest/setup.mjs",
-    "start": "node --env-file=.env playtest/server.mjs",
-    "action": "node --env-file=.env playtest/action.mjs",
-    "mirabox": "node playtest/mirabox.mjs",
-    "test": "node --test"
-  }
+	"name": "playtest-deck",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"engines": {
+		"node": ">=22.12"
+	},
+	"scripts": {
+		"setup": "node playtest/setup.mjs",
+		"start": "node --env-file=.env playtest/server.mjs",
+		"action": "node --env-file=.env playtest/action.mjs",
+		"mirabox": "node playtest/mirabox.mjs",
+		"test": "node --test",
+		"lint": "npm run lint:code",
+		"lint:fix": "npm run lint:code:fix",
+		"lint:code": "prettier --check .",
+		"lint:code:file": "prettier --check",
+		"lint:code:fix": "prettier --write ."
+	},
+	"devDependencies": {
+		"eslint": "^10.17.0",
+		"prettier": "^3.10.3"
+	}
 }
