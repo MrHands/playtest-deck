@@ -29,11 +29,54 @@ Copy-Item -LiteralPath (Join-Path $SourceDir "playtest/requirements.txt") -Desti
 Copy-Item -LiteralPath (Join-Path $SourceDir "native/deploy/package-windows-readme.txt") -Destination $Destination
 Copy-Item -LiteralPath (Join-Path $SourceDir "native/deploy/install-mirabox.ps1") -Destination $Destination
 
-if (-not $Windeployqt) {
+function Find-Windeployqt {
+    param([string]$BuildDir)
     $command = Get-Command "windeployqt" -ErrorAction SilentlyContinue
     if ($null -ne $command) {
-        $Windeployqt = $command.Source
+        return $command.Source
     }
+    $cachePaths = @(
+        (Join-Path (Split-Path -Parent $BuildDir) "CMakeCache.txt"),
+        (Join-Path $BuildDir "CMakeCache.txt")
+    )
+    foreach ($cachePath in $cachePaths) {
+        if (-not (Test-Path -LiteralPath $cachePath)) {
+            continue
+        }
+        $cache = @{}
+        foreach ($line in Get-Content -LiteralPath $cachePath -Encoding UTF8) {
+            if ($line -match '^([^:]+):[^=]*=(.*)$') {
+                $cache[$Matches[1]] = $Matches[2].Trim()
+            }
+        }
+        $roots = @()
+        foreach ($key in @("Qt6CoreTools_DIR", "Qt6Core_DIR", "Qt6_DIR")) {
+            if ($cache.ContainsKey($key) -and $cache[$key]) {
+                try {
+                    $roots += [System.IO.Path]::GetFullPath((Join-Path $cache[$key] "..\..\.."))
+                } catch {
+                }
+            }
+        }
+        if ($cache.ContainsKey("CMAKE_PREFIX_PATH") -and $cache["CMAKE_PREFIX_PATH"]) {
+            foreach ($prefix in $cache["CMAKE_PREFIX_PATH"].Split(";")) {
+                if ($prefix.Trim()) {
+                    $roots += $prefix.Trim()
+                }
+            }
+        }
+        foreach ($root in $roots) {
+            $candidate = Join-Path $root "bin\windeployqt.exe"
+            if (Test-Path -LiteralPath $candidate) {
+                return (Resolve-Path -LiteralPath $candidate).Path
+            }
+        }
+    }
+    return ""
+}
+
+if (-not $Windeployqt) {
+    $Windeployqt = Find-Windeployqt -BuildDir $BuildDir
 }
 if ($Windeployqt) {
     & $Windeployqt --no-translations --dir $binDir (Join-Path $binDir "playtest-deck.exe")

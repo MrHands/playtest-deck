@@ -220,8 +220,7 @@ deployed separately. On Windows, building `playtest-deck` and `playtest-deck-pro
 offscreen platform plugin). The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON`
 allows explicitly unqualified development checks only.
 
-Build the per-user Windows MSI installer after building the native targets, with the Qt 6.8.x `bin`
-directory on `PATH` so `package-windows` can deploy the runtime:
+Build the per-user Windows MSI installer after building the native targets:
 
 ```powershell
 cmake --build --preset dev --target installer-windows
@@ -229,7 +228,10 @@ cmake --build --preset dev --target installer-windows
 powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\build-windows-msi.ps1
 ```
 
-The MSI is written to `solution\PlaytestDeck-<version>-x64.msi` (or under `build\` when that is the
+`package-windows` resolves `windeployqt` from `PATH` or from the Qt kit recorded in the CMake cache
+(`Qt6CoreTools_DIR`, `Qt6_DIR` or `CMAKE_PREFIX_PATH`); if neither is available, run
+`package-windows.ps1` with `-Windeployqt <path>` or add the Qt 6.8.x `bin` directory to `PATH`. The
+MSI is written to `solution\PlaytestDeck-<version>-x64.msi` (or under `build\` when that is the
 build tree), which is gitignored. It installs per-user to `%LOCALAPPDATA%\Programs\Playtest Deck`
 with a Start Menu shortcut and includes `install-mirabox.ps1`, `worker.py` and the deployed Qt
 runtime; uninstall removes installed files and preserves user data. The build script bootstraps WiX
