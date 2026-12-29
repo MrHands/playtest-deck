@@ -199,6 +199,24 @@ Probe::Probe(bool syntheticOnly) : m_syntheticOnly(syntheticOnly)
 		}
 	);
 	connect(
+		&m_fake,
+		&deck::FakeCaptureBackend::failed,
+		this,
+		[this](const QString& message)
+		{
+			fail(message);
+		}
+	);
+	connect(
+		&m_fake,
+		&deck::FakeCaptureBackend::frameReady,
+		this,
+		[this](const QImage& image, qint64 sourceTimeUs)
+		{
+			receive(image, sourceTimeUs);
+		}
+	);
+	connect(
 		&m_writer,
 		&QFutureWatcher<QString>::finished,
 		this,
@@ -231,6 +249,7 @@ Probe::Probe(bool syntheticOnly) : m_syntheticOnly(syntheticOnly)
 Probe::~Probe()
 {
 	m_stream.stop();
+	m_fake.stop();
 	m_writer.waitForFinished();
 }
 
@@ -280,6 +299,7 @@ void Probe::release()
 	m_timeout.stop();
 	m_settle.stop();
 	m_stream.stop();
+	m_fake.stop();
 	m_buffer.clear();
 	m_sharing = false;
 	m_sourceSize = {};
@@ -424,7 +444,7 @@ void Probe::startStream()
 	switch (source.m_kind)
 	{
 	case ProbeSource::Synthetic:
-		m_stream.startSynthetic();
+		m_fake.startSynthetic();
 		break;
 	case ProbeSource::Screen:
 		m_stream.startScreen(source.m_screen);

@@ -5,11 +5,12 @@
 #include <QImage>
 #include <QMediaCaptureSession>
 #include <QScreenCapture>
-#include <QTimer>
 #include <QVideoSink>
 #include <QWindowCapture>
 #include <atomic>
 #include <memory>
+
+#include "capturebackend.hpp"
 
 #ifdef Q_OS_WIN
 #include "windowscapture.hpp"
@@ -17,20 +18,18 @@
 
 namespace deck
 {
-	class CaptureStream : public QObject
+	class CaptureStream : public CaptureBackend
 	{
 		Q_OBJECT
 	public:
 		explicit CaptureStream(QObject* parent = nullptr);
 		~CaptureStream() override;
-		void startScreen(QScreen* screen);
-		void startWindow(QCapturableWindow window);
-		void startSynthetic();
-		void startNative(quintptr id, bool display);
-		void stop();
-	signals:
-		void frameReady(const QImage& image, qint64 sourceTimeUs);
-		void failed(const QString& message);
+		void startScreen(QScreen* screen) override;
+		void startWindow(QCapturableWindow window) override;
+		void startNative(quintptr id, bool display) override;
+		void stop() override;
+		bool isSharing() const override;
+		QString sourceDescription() const override;
 
 	private:
 		void attachSink();
@@ -39,13 +38,13 @@ namespace deck
 		QWindowCapture m_window;
 		std::unique_ptr<QVideoSink> m_sink;
 		QFutureWatcher<QImage> m_conversion;
-		QTimer m_synthetic;
-		quint32 m_syntheticFrame = 0;
 		std::atomic<quint64> m_generation{0};
 		std::atomic_bool m_deliveryQueued{false};
 		quint64 m_conversionGeneration = 0;
 		qint64 m_sourceTimeUs = -1;
 		bool m_conversionBusy = false;
+		bool m_sharing = false;
+		QString m_description;
 #ifdef Q_OS_WIN
 		WindowsCapture m_native;
 #endif

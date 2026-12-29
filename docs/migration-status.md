@@ -2,9 +2,15 @@
 
 ## Phase 1: Capture Probe
 
-Status: Phase 1 implementation and structural cleanup delivered; Qt 6.8.3 build and offscreen
-synthetic checks pass in the Fedora 41 dev container. Desktop qualification remains open for
-Windows, Bazzite and Fedora. Stop here. No later phase is in scope; G1 is unresolved.
+Status: Phase 1 implementation and structural cleanup delivered. Qt 6.8.3 configure/build, CTest and
+offscreen synthetic checks pass in the Fedora 41 dev container, and a local Qt 6.8.3 Windows MSVC
+2022 kit now passes the Windows automated generated-target capture matrix (WGC window/display,
+hidden probe, covered/fullscreen, per-shot, source closure/resize/minimize). Manual OS indicator,
+consent/revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI and restart checks
+remain pending on Windows; Bazzite/Fedora desktop capture and portal checks remain pending. G1 was
+advanced for the continuation implementation under the explicit execution request and the recorded
+Qt 6.8.3 Windows build/capture evidence; no support is claimed for pending physical checks or other
+hosts.
 
 ## Baseline
 
@@ -164,8 +170,34 @@ runtime only and no Qt Multimedia development package.
 
 These are Qt 6.8.3 build and synthetic/offscreen results only. They do not qualify desktop capture,
 portal consent or revocation, real source loss/geometry, exclusive-fullscreen games, mixed DPI,
-physical microphones or Windows WGC. G1 remains unresolved until `docs/capture-matrix.md` records
-that evidence.
+physical microphones or Windows WGC.
+
+## Observed Verification With Qt 6.8.3 On Windows
+
+The continuation execution installed a local Qt 6.8.3 MSVC 2022 x64 kit with Multimedia at
+`C:/SDK/Qt/6.8.3/msvc2022_64` and used it without `DECK_ALLOW_NEWER_QT`. Complete command outputs
+were saved under `C:/Users/Quinten/AppData/Local/Temp/kilo/qt68-evidence/`.
+
+- `cmake --preset dev -DCMAKE_PREFIX_PATH=C:/SDK/Qt/6.8.3/msvc2022_64`: configured successfully;
+  `cmake --build --preset dev`: built all targets and deployed Qt 6.8.3 runtime beside the probe.
+- With `C:/SDK/Qt/6.8.3/msvc2022_64/bin` on `PATH`, `ctest --preset dev --output-on-failure`: 2/2
+  passed (`capture-core`, `probe-synthetic`).
+- Interactive Windows checks on generated targets with temporary output only: `--verify-wgc`,
+  `--verify-wgc --per-shot`, `--verify-wgc-display`, `--verify-wgc-display --per-shot`,
+  `--verify-wgc --covered` and `--verify-wgc --fullscreen-target` each passed ten changing frames,
+  corner checks and known source-pixel crops. `--smoke-wgc` passed with the hidden probe, ten
+  captures and PNG/JSON round-trip verification. `--verify-qt` and `--verify-qt --per-shot` passed
+  window checks with unknown source age reported as `-1`. `--verify-qt-display` with and without
+  `--per-shot` failed target-corner validation as before and remains non-qualified, never a WGC
+  fallback.
+- `--smoke-wgc --close-target`, `--resize-target` and `--minimize-target` exited 1 with explicit
+  source-loss/size errors and no final image saved.
+- Qt 6.8.3 timing is recorded in `docs/capture-matrix.md` (for example WGC window persistent cold
+  431 ms, warm 47-96 ms; per-shot 257-289 ms; display persistent warm 18-88 ms).
+- `npm test`: 12 passed, 0 failed, 0 skipped after the future-schema guard and its tests.
+- Manual OS consent/indicator, revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI
+  and restart checks remain pending; Wayland/Bazzite/Fedora desktop portal checks and physical
+  microphone/model checks remain pending. No support claim is made for those rows.
 
 ## Decisions And Boundaries
 
@@ -174,8 +206,10 @@ that evidence.
 - Default builds require Qt 6.8.x; a clearly labelled newer-Qt override permits local API/build
   checks only.
 - No physical capture support will be claimed from offscreen tests or source inspection.
-- Structural cleanup was committed in scoped commits; product phases remain blocked until G1 has Qt
-  6.8.x build/capture evidence recorded here and in `docs/capture-matrix.md`.
+- Structural cleanup was committed in scoped commits. The continuation execution request and the
+  recorded Qt 6.8.3 Windows build/automated desktop capture evidence advance G1 for implementation;
+  pending manual physical checks and non-Windows hosts remain explicitly pending, unsupported
+  capture paths stay disabled, and no support claim is inferred for them.
 
 ## Evidence-Supported Strategy And Outstanding Decisions
 
@@ -195,12 +229,84 @@ that evidence.
   remain pending; Windows has no Qt 6.8.x kit yet, and Fedora desktop coverage remains pending. None
   of these are qualified by headless runs.
 
+## Continuation Implementation (2026-12-29)
+
+Continuation-plan sections 2-9 are implemented beside the legacy application with
+synthetic/offscreen tests; the legacy Node/web app remains runnable and no legacy source, recording
+or startup state was removed or changed.
+
+- Phase 2: `native/core/` command/observation/pending-job/bug/session value types and serialized
+  `SessionController`; `native/storage/` `ProjectStore`, `SessionStore` (single-writer lock,
+  numbered sessions, schema 3 `session.json` authoritative, QSaveFile, recovery),
+  `GitMetadataProvider`; `native/ui/` `MainWindow`/`TrayController`; `native/app/main.cpp`; private
+  `LocalCommandServer`/ `LocalCommandClient` single-instance activation; `session-tests` and
+  `instance-tests`.
+- Phase 3: `CaptureBackend`, `CaptureBoundary`, `CaptureService` and `CaptureSelector` with
+  acceptance-time owners, immutable destinations, source-pixel cropping, saved per-project
+  boundaries, immediate per-shot release and cancel handling; synthetic generation moved to
+  `FakeCaptureBackend` in test support; `capture-boundary-tests`.
+- Phase 4: `AudioRecorder` (QAudioSource, mono 16 kHz PCM WAV conversion, bounded levels, max
+  duration, pause/resume, partial retention), `WorkerAdapter` (retained `playtest/worker.py` NDJSON
+  protocol, bounded buffers, stderr separation, malformed/timeout/crash/offline handling, no
+  automatic download), `TranscriptionQueue` (ordered/retry/cancel) and
+  `native/testsupport/fakeworker.py`; `audio-tests`.
+- Phase 5: `Stroke`, widget-independent `StrokeRenderer`, `DrawingCanvas`, `ImageEditorDialog`;
+  ordered stroke sidecars, original/rendered revision media in `SessionStore`, Draw & Save and
+  per-project edit-every-screenshot option; `drawing-tests` and session editing tests.
+- Phase 6: capture-first `BugDraft`/`BugPolicy`, suspended normal notes with explicit resume rules,
+  draft field-bound takes, raw-vs-edited text, review insertion, retry, discard cleanup, draft
+  recovery, `BugDialog` as an asynchronous application-modal dialog and `bug-tests`.
+- Phase 7: versioned bounded private NDJSON command protocol, request-id idempotency and response
+  cache, `CommandLine`/`CommandRouter`, `playtest-deck-cli`, `LauncherGenerator`, Windows no-console
+  `playtest-deck-launcher` and `ShortcutManager` with visible unavailable/conflict states;
+  `cli-tests`.
+- Phase 8: `SessionReader` (read-only schema 1/2, schema 3, safe relative paths, future-schema
+  rejection), `ReportExporter` (deterministic `REPORT.md`/`observations.jsonl`, atomic writes,
+  documented schema 3 bug/take/edited-media fields, draft exclusion), `ReviewWindow` and CLI report
+  handler through the native command path; `report-tests`.
+- Phase 9: Windows/Linux Qt 6.8.3 CI jobs added beside the legacy Node job, the retargetable old job
+  retained; `native/deploy/` staging scripts and AppDir/AppImage candidate; `StartupManager`
+  (Windows current-user Run key; Linux graphical-session systemd user unit with XDG autostart
+  alternative; one mechanism, disposable test roots); `DiagnosticsDialog`; pinned
+  `playtest/requirements.txt`; reproducible worker setup script; manual checklist
+  `docs/qualification-checklist.md`. `-DDECK_BUILD_DEV_PROBE=OFF` omits probe/test support and a
+  fresh `BUILD_TESTING=OFF` configuration does not require Qt Test. Legacy web/Node code and
+  historical service definitions remain in place pending the retirement gate.
+
+### Verification Recorded
+
+- `cmake --preset dev -DCMAKE_PREFIX_PATH=C:/SDK/Qt/6.8.3/msvc2022_64`,
+  `cmake --build --preset dev`: all native targets built with Qt 6.8.3/MSVC 19.38.
+- `ctest --preset dev --output-on-failure -j 1` with Qt 6.8.3 `bin` on `PATH`: 10/10 passed
+  (`capture-core`, `session-core`, `instance-core`, `capture-boundary`, `audio-core`,
+  `drawing-core`, `bug-core`, `cli-core`, `report-core`, `probe-synthetic`).
+- `npm test`: 12/12 passed, including the future-schema guard preserving schema-less/1/2 fixtures
+  and never rewriting schema 3 or unknown future formats.
+- `playtest-deck-probe --verify-wgc`: Qt 6.8.3 interactive generated-window verification still
+  passed after moving synthetic mode into test support; no physical desktop checks were relabelled.
+- clang-format 19.1.5 `--dry-run --Werror` passed for all native `.cpp`/`.hpp` files; clang-tidy 19
+  naming checks passed on the native production translation units; `npm run lint` passed after
+  Prettier formatting; `git diff --check` exited 0.
+- A fresh `-DBUILD_TESTING=OFF -DDECK_BUILD_DEV_PROBE=OFF` Ninja configuration and build in a
+  separate temporary build directory succeeded without Qt Test and without probe/test-support.
+- The additional `BugDialog` UI test and review/export tests are included in the 10 CTest targets
+  (bug-core now 11 passed); the synthetic suite remains green.
+
+## Remaining Gates And Pending Evidence
+
+- Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks
+  remain pending; Bazzite/Fedora portal capture and gate G2 remain pending. No production Wayland
+  window/portal capability is advertised.
+- Real microphone/model validation, physical MiraBox testing, clean-account package testing (G3) and
+  actual install/startup/model-download/signing/publication authorization (G4) remain pending. The
+  deploy scripts stage app directories/packages only; no installer was run and no login setting or
+  system component was changed.
+- Legacy web/Node retirement has not started; `npm test` and the old recorder remain runnable as
+  required until the final acceptance playtest and parity/retirement gate pass.
+
 ## Next Concrete Task
 
-Run the documented capture-matrix procedure on available desktops using Qt 6.8.x: Bazzite KDE
-Wayland from the dev container (portal dialogs, source selection, permission release, ten changing
-frames, known rectangle, source loss and DPI checks), and Windows on the handoff machine after
-installing a Qt 6.8.x MSVC 2022 kit with Multimedia. Complete the manual consent/revocation,
-exclusive-fullscreen game, unplugged-display, mixed-DPI and restart checks, record the results in
-`docs/capture-matrix.md`, and resolve G1 before starting Phase 2. Do not use the Qt 6.11 development
-override as qualification.
+Work through `docs/qualification-checklist.md` on available user-assisted Windows and Bazzite/Fedora
+desktops: capture manual matrix rows, resolve G2 for Wayland, validate real audio/model and MiraBox,
+then evaluate the Windows/Linux package candidate on clean accounts (G3) before any G4-authorized
+startup installation or legacy retirement. Do not claim pending rows from synthetic/headless tests.

@@ -13,6 +13,7 @@
 #include <memory>
 
 #include "capturestream.hpp"
+#include "fakecapturebackend.hpp"
 #include "framebuffer.hpp"
 #include "probesource.hpp"
 
@@ -44,6 +45,7 @@ private:
 	void writeFrame(const QString& path);
 
 	deck::CaptureStream m_stream;
+	deck::FakeCaptureBackend m_fake;
 	deck::FrameBuffer m_buffer;
 	QElapsedTimer m_clock;
 	QTimer m_timeout;

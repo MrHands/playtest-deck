@@ -12,3 +12,49 @@ jobs:
           node-version: 22
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npm run setup && npm run mirabox && npm test
+
+  native-windows:
+    runs-on: windows-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtmultimedia'
+          cache: true
+      - name: Set up MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Put Qt runtime on PATH
+        run: echo "$env:QT_ROOT_DIR\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Configure native build
+        run: cmake --preset dev -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+      - name: Build native targets
+        run: cmake --build --preset dev --parallel 1
+      - name: Run synthetic offscreen CTest
+        run: ctest --preset dev --output-on-failure
+
+  native-linux:
+    runs-on: ubuntu-latest
+    env:
+      QT_QPA_PLATFORM: offscreen
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native runtime dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libxkbcommon-x11-0 libxcb-cursor0 libpulse-dev ffmpeg
+      - name: Install Qt 6.8.3
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtmultimedia'
+          cache: true
+      - name: Configure native build
+        run: cmake --preset dev -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR"
+      - name: Build native targets
+        run: cmake --build --preset dev --parallel 1
+      - name: Run synthetic offscreen CTest
+        run: ctest --preset dev --output-on-failure

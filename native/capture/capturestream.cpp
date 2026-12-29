@@ -1,12 +1,12 @@
+#include <QScreen>
 #include <QVideoFrame>
 #include <QtConcurrentRun>
 
 #include "capturestream.hpp"
-#include "pattern.hpp"
 
 namespace deck
 {
-	CaptureStream::CaptureStream(QObject* parent) : QObject(parent)
+	CaptureStream::CaptureStream(QObject* parent) : CaptureBackend(parent)
 	{
 		connect(
 			&m_screen,
@@ -49,17 +49,6 @@ namespace deck
 				{
 					emit frameReady(image, m_sourceTimeUs);
 				}
-			}
-		);
-		m_synthetic.setInterval(50);
-		connect(
-			&m_synthetic,
-			&QTimer::timeout,
-			this,
-			[this]
-			{
-				++m_syntheticFrame;
-				emit frameReady(testPattern(m_syntheticFrame), qint64(m_syntheticFrame) * 50000);
 			}
 		);
 #ifdef Q_OS_WIN
@@ -121,7 +110,6 @@ namespace deck
 	void CaptureStream::stop()
 	{
 		++m_generation;
-		m_synthetic.stop();
 		m_screen.stop();
 		m_window.stop();
 		m_session.setScreenCapture(nullptr);
@@ -131,6 +119,23 @@ namespace deck
 #ifdef Q_OS_WIN
 		m_native.stop();
 #endif
+		const bool wasSharing = m_sharing;
+		m_sharing = false;
+		m_description.clear();
+		if (wasSharing)
+		{
+			emit sharingChanged(false, QString());
+		}
+	}
+
+	bool CaptureStream::isSharing() const
+	{
+		return m_sharing;
+	}
+
+	QString CaptureStream::sourceDescription() const
+	{
+		return m_description;
 	}
 
 	void CaptureStream::startScreen(QScreen* screen)
@@ -141,6 +146,9 @@ namespace deck
 			emit failed(QStringLiteral("Display was removed. Reselect a source."));
 			return;
 		}
+		m_description = screen->name();
+		m_sharing = true;
+		emit sharingChanged(true, m_description);
 		m_screen.setScreen(screen);
 		attachSink();
 		m_session.setScreenCapture(&m_screen);
@@ -155,22 +163,23 @@ namespace deck
 			emit failed(QStringLiteral("Window was closed. Reselect a source."));
 			return;
 		}
+		m_description = window.description();
+		m_sharing = true;
+		emit sharingChanged(true, m_description);
 		m_window.setWindow(window);
 		attachSink();
 		m_session.setWindowCapture(&m_window);
 		m_window.start();
 	}
 
-	void CaptureStream::startSynthetic()
-	{
-		stop();
-		m_synthetic.start();
-	}
-
 	void CaptureStream::startNative(quintptr id, bool display)
 	{
 		stop();
 #ifdef Q_OS_WIN
+		m_description = display ? QStringLiteral("Windows Graphics Capture display")
+								: QStringLiteral("Windows Graphics Capture window");
+		m_sharing = true;
+		emit sharingChanged(true, m_description);
 		if (display)
 		{
 			m_native.startDisplay(id);

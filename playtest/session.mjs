@@ -103,6 +103,9 @@ export class Recorder {
 					continue;
 				}
 				if (
+					!session ||
+					!['undefined', 'number'].includes(typeof session.schema) ||
+					(session.schema !== undefined && session.schema !== 1 && session.schema !== 2) ||
 					session.project !== project.name ||
 					session.id !== folder.name ||
 					!Array.isArray(session.observations)

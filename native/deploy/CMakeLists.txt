@@ -1,0 +1,43 @@
+if(NOT TARGET playtest-deck)
+    message(FATAL_ERROR "Deploy targets require the playtest-deck application target")
+endif()
+
+set(DECK_PACKAGE_SCRIPT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+if(WIN32)
+    find_program(DECK_POWERSHELL NAMES pwsh powershell)
+    if(DECK_POWERSHELL)
+        add_custom_target(
+            package-windows
+            COMMAND
+                "${DECK_POWERSHELL}"
+                -NoProfile
+                -ExecutionPolicy
+                Bypass
+                -File
+                "${DECK_PACKAGE_SCRIPT_DIR}/package-windows.ps1"
+                -BuildDir
+                "${CMAKE_BINARY_DIR}/native"
+                -SourceDir
+                "${CMAKE_SOURCE_DIR}"
+                -Destination
+                "${CMAKE_BINARY_DIR}/package/windows"
+            COMMENT "Staging the portable/per-user Windows package"
+            VERBATIM
+        )
+    endif()
+else()
+    find_program(DECK_BASH NAMES bash)
+    if(DECK_BASH)
+        add_custom_target(
+            package-linux
+            COMMAND
+                "${DECK_BASH}"
+                "${DECK_PACKAGE_SCRIPT_DIR}/package-linux.sh"
+                "${CMAKE_BINARY_DIR}/native"
+                "${CMAKE_SOURCE_DIR}"
+                "${CMAKE_BINARY_DIR}/package/linux/PlaytestDeck.AppDir"
+            COMMENT "Staging the Linux AppDir bundle (clean-account G3 check remains pending)"
+            VERBATIM
+        )
+    endif()
+endif()

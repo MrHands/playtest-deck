@@ -1,0 +1,637 @@
+#include <QApplication>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QHash>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QPointer>
+#include <QSaveFile>
+#include <QStandardPaths>
+#include <cstdio>
+#include <optional>
+
+#include "audiorecorder.hpp"
+#include "bugdialog.hpp"
+#include "captureselector.hpp"
+#include "captureservice.hpp"
+#include "capturesourcepicker.hpp"
+#include "capturestream.hpp"
+#include "commandrouter.hpp"
+#include "diagnosticsdialog.hpp"
+#include "gitmetadataprovider.hpp"
+#include "imageeditordialog.hpp"
+#include "localcommandclient.hpp"
+#include "localcommandserver.hpp"
+#include "mainwindow.hpp"
+#include "projectstore.hpp"
+#include "reportexporter.hpp"
+#include "sessioncontroller.hpp"
+#include "sessionstore.hpp"
+#include "startupmanager.hpp"
+#include "transcriptionqueue.hpp"
+#include "traycontroller.hpp"
+#include "workeradapter.hpp"
+
+namespace
+{
+	QString configArgument(const QStringList& arguments)
+	{
+		for (int index = 1; index < arguments.size(); ++index)
+		{
+			const QString& argument = arguments.at(index);
+			if (argument == QStringLiteral("--config") && index + 1 < arguments.size())
+			{
+				return arguments.at(index + 1);
+			}
+			if (argument.startsWith(QStringLiteral("--config=")))
+			{
+				return argument.mid(QStringLiteral("--config=").size());
+			}
+		}
+		return qEnvironmentVariable("PLAYTEST_CONFIG");
+	}
+
+	bool createEmptyConfig(const QString& path, QString* error)
+	{
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QJsonObject config;
+		config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+		config.insert(QStringLiteral("projects"), QJsonObject());
+		QJsonObject recording;
+		recording.insert(QStringLiteral("maxSeconds"), 600);
+		config.insert(QStringLiteral("recording"), recording);
+		QSaveFile file(path);
+		const QByteArray bytes = QJsonDocument(config).toJson(QJsonDocument::Indented);
+		if (!file.open(QIODevice::WriteOnly) || file.write(bytes) != bytes.size() || !file.commit())
+		{
+			if (error)
+			{
+				*error = file.errorString();
+			}
+			return false;
+		}
+		return true;
+	}
+} // namespace
+
+int main(int argc, char** argv)
+{
+	QApplication app(argc, argv);
+	QApplication::setOrganizationName(QStringLiteral("PlaytestDeck"));
+	QApplication::setApplicationName(QStringLiteral("PlaytestDeck"));
+	QApplication::setApplicationDisplayName(QStringLiteral("Playtest Deck"));
+	QApplication::setQuitOnLastWindowClosed(false);
+
+	const QStringList arguments = app.arguments();
+	const bool trayLaunch = arguments.contains(QStringLiteral("--tray"));
+
+	deck::LocalCommandServer commandServer;
+	QString error;
+	if (!commandServer.listen(&error))
+	{
+		deck::LocalCommandClient client;
+		if (client.activate(1500))
+		{
+			return 0;
+		}
+		std::fprintf(stderr, "Playtest Deck: %s\n", qPrintable(error));
+		return 1;
+	}
+
+	const QString dataDirectory = deck::ProjectStore::defaultDataDirectory();
+	QDir().mkpath(dataDirectory);
+	QString configPath = configArgument(arguments);
+	if (configPath.isEmpty())
+	{
+		configPath = deck::ProjectStore::defaultConfigPath(dataDirectory);
+	}
+	deck::ProjectStore projects;
+	if (QFileInfo::exists(configPath))
+	{
+		if (!projects.load(configPath, &error))
+		{
+			QMessageBox::critical(
+				nullptr,
+				QStringLiteral("Playtest Deck configuration"),
+				QStringLiteral("Cannot load configuration:\n") + error
+			);
+			return 1;
+		}
+	}
+	else
+	{
+		const QString legacyConfig =
+			QDir::current().filePath(QStringLiteral("playtest/config.json"));
+		if (QFileInfo::exists(legacyConfig))
+		{
+			if (!projects.loadLegacy(legacyConfig, dataDirectory, &error))
+			{
+				QMessageBox::critical(
+					nullptr,
+					QStringLiteral("Playtest Deck configuration"),
+					QStringLiteral("Cannot import legacy configuration:\n") + error
+				);
+				return 1;
+			}
+		}
+		else
+		{
+			if (!createEmptyConfig(configPath, &error) || !projects.load(configPath, &error))
+			{
+				QMessageBox::critical(
+					nullptr,
+					QStringLiteral("Playtest Deck configuration"),
+					QStringLiteral("Cannot create configuration:\n") + error
+				);
+				return 1;
+			}
+		}
+	}
+
+	deck::SessionStore store;
+	if (!store.setOutputDirectory(projects.outputDirectory(), &error))
+	{
+		QMessageBox::critical(
+			nullptr,
+			QStringLiteral("Playtest Deck"),
+			QStringLiteral("Cannot prepare native data directory:\n") + error
+		);
+		return 1;
+	}
+	if (!store.acquireWriterLock(&error))
+	{
+		QMessageBox::critical(
+			nullptr,
+			QStringLiteral("Playtest Deck"),
+			QStringLiteral("Another writer owns the native data directory:\n") + error
+		);
+		return 1;
+	}
+	const QString nowIso = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+	if (!store.recover(nowIso, &error))
+	{
+		QMessageBox::critical(
+			nullptr,
+			QStringLiteral("Playtest Deck"),
+			QStringLiteral("Cannot recover native sessions:\n") + error
+		);
+		return 1;
+	}
+
+	deck::GitMetadataProvider gitProvider;
+	deck::SessionController controller(&projects, &store);
+	QPointer<deck::SessionController> controllerGuard(&controller);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::gitSnapshotRequested,
+		&gitProvider,
+		[controllerGuard, &gitProvider](const QString& jobId, const QString& repo)
+		{
+			gitProvider.snapshot(
+				repo,
+				[controllerGuard, jobId](const deck::GitSnapshotResult& result)
+				{
+					if (controllerGuard)
+					{
+						controllerGuard->completeGit(jobId, result);
+					}
+				}
+			);
+		}
+	);
+
+	MainWindow window(&projects, &controller);
+	TrayController tray;
+	window.setCapabilities(true, true, true, true);
+	QHash<QString, QPointer<BugDialog>> bugDialogs;
+	deck::StartupManager startupManager;
+	QObject::connect(
+		&window,
+		&MainWindow::diagnosticsRequested,
+		&controller,
+		[&projects, &window, &startupManager]()
+		{
+			auto* dialog = new DiagnosticsDialog(
+				&projects,
+				[&startupManager]()
+				{
+					const auto status =
+						startupManager.status(QCoreApplication::applicationFilePath());
+					if (!status.m_error.isEmpty())
+					{
+						return QStringLiteral("Enabled: %1 · %2\n%3\n%4")
+							.arg(status.m_enabled ? QStringLiteral("yes") : QStringLiteral("no"))
+							.arg(status.m_mechanism)
+							.arg(status.m_location)
+							.arg(status.m_error);
+					}
+					return QStringLiteral("Enabled: %1 · %2\n%3")
+						.arg(status.m_enabled ? QStringLiteral("yes") : QStringLiteral("no"))
+						.arg(status.m_mechanism)
+						.arg(status.m_location);
+				},
+				[&startupManager](bool enabled, QString* error)
+				{
+					return startupManager.setEnabled(
+						enabled, QCoreApplication::applicationFilePath(), error
+					);
+				},
+				&window
+			);
+			dialog->setAttribute(Qt::WA_DeleteOnClose);
+			dialog->show();
+			dialog->raise();
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::draftDialogRequested,
+		&controller,
+		[&controller, &bugDialogs](const QString& sessionKey, const QString& draftId)
+		{
+			QPointer<BugDialog>& dialog = bugDialogs[draftId];
+			if (!dialog)
+			{
+				dialog = new BugDialog(&controller, sessionKey, draftId, nullptr);
+				QObject::connect(
+					dialog,
+					&QObject::destroyed,
+					&controller,
+					[&bugDialogs, draftId]()
+					{
+						bugDialogs.remove(draftId);
+					}
+				);
+			}
+			dialog->refreshFromState();
+			dialog->show();
+			dialog->raise();
+			dialog->activateWindow();
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::draftClosed,
+		&controller,
+		[&bugDialogs](const QString&, const QString& draftId)
+		{
+			if (QPointer<BugDialog> dialog = bugDialogs.value(draftId))
+			{
+				dialog->close();
+			}
+		}
+	);
+	deck::CaptureStream captureStream;
+	deck::CaptureService captureService(&captureStream);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::captureRequested,
+		&captureService,
+		&deck::CaptureService::handleRequest
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::captureCompleted,
+		&controller,
+		&deck::SessionController::completeCapture
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::captureCancelled,
+		&controller,
+		&deck::SessionController::cancelCapture
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::boundarySelected,
+		&captureService,
+		[&projects, &tray](const QString& project, const deck::CaptureBoundaryConfig& boundary)
+		{
+			projects.setBoundary(project, boundary);
+			QString saveError;
+			if (!projects.save(&saveError))
+			{
+				tray.showMessage(
+					QStringLiteral("Playtest Deck"),
+					QStringLiteral("Could not save capture boundary: ") + saveError,
+					QStringLiteral("error")
+				);
+			}
+		}
+	);
+	captureService.setSourceChooser(
+		[&window, &controller](
+			const QVector<deck::CaptureSourceOption>& options,
+			std::function<void(std::optional<deck::CaptureSourceOption>)> done
+		)
+		{
+			if (!controller.activeSession())
+			{
+				done(std::nullopt);
+				return;
+			}
+			CaptureSourcePicker picker(options, &window);
+			if (picker.exec() == QDialog::Accepted)
+			{
+				done(picker.selectedSource());
+			}
+			else
+			{
+				done(std::nullopt);
+			}
+		}
+	);
+	captureService.setSelectionProvider(
+		[&window](
+			const QImage& frozenFrame,
+			bool allowFullWindow,
+			std::function<void(bool, QRect, bool)> done
+		)
+		{
+			CaptureSelector selector(frozenFrame, allowFullWindow, &window);
+			if (selector.exec() == QDialog::Accepted)
+			{
+				done(true, selector.selectedPixels(), selector.fullWindowSelected());
+			}
+			else
+			{
+				done(false, QRect(), false);
+			}
+		}
+	);
+
+	deck::AudioRecorder audioRecorder;
+	deck::WorkerAdapter workerAdapter;
+	deck::TranscriptionQueue transcriptionQueue;
+	QString recordingJobId;
+	QObject::connect(
+		&controller,
+		&deck::SessionController::imageEditRequested,
+		&window,
+		[&controller, &window](const QString& jobId, const QImage& originalImage)
+		{
+			ImageEditorDialog dialog(originalImage, {}, &window);
+			if (dialog.exec() == QDialog::Accepted)
+			{
+				controller.completeEditedCapture(jobId, dialog.strokes(), dialog.renderedImage());
+			}
+			else
+			{
+				controller.cancelCapture(jobId);
+			}
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::recordingStartRequested,
+		&audioRecorder,
+		[&audioRecorder, &controller, &projects, &recordingJobId](
+			const deck::RecordingStartRequest& request
+		)
+		{
+			QString error;
+			if (!audioRecorder.start(
+					request.m_destination,
+					projects.recording().m_audioDeviceId,
+					request.m_maxSeconds,
+					&error
+				))
+			{
+				controller.completeRecording(request.m_jobId, false, error);
+				return;
+			}
+			recordingJobId = request.m_jobId;
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::recordingStopRequested,
+		&audioRecorder,
+		[&audioRecorder](const deck::RecordingStopRequest&)
+		{
+			audioRecorder.stop();
+		}
+	);
+	QObject::connect(
+		&audioRecorder,
+		&deck::AudioRecorder::recordingFinished,
+		&controller,
+		[&controller, &recordingJobId](bool audioAvailable, const QString&, const QString& error)
+		{
+			if (!recordingJobId.isEmpty())
+			{
+				const QString jobId = recordingJobId;
+				recordingJobId.clear();
+				controller.completeRecording(jobId, audioAvailable, error);
+			}
+		}
+	);
+	QString workerScript = qEnvironmentVariable("PLAYTEST_WORKER");
+	if (workerScript.isEmpty())
+	{
+		const QString cwdWorker = QDir::current().filePath(QStringLiteral("playtest/worker.py"));
+		const QString besideApp = QDir(QCoreApplication::applicationDirPath())
+									  .filePath(QStringLiteral("playtest/worker.py"));
+		if (QFileInfo::exists(cwdWorker))
+		{
+			workerScript = cwdWorker;
+		}
+		else if (QFileInfo::exists(besideApp))
+		{
+			workerScript = besideApp;
+		}
+		else
+		{
+			workerScript = cwdWorker;
+		}
+	}
+	deck::WorkerOptions workerOptions;
+	workerOptions.m_python = projects.whisper().m_python;
+	workerOptions.m_scriptPath = workerScript;
+	workerOptions.m_model = projects.whisper().m_model;
+	workerOptions.m_device = projects.whisper().m_device;
+	workerOptions.m_computeType = projects.whisper().m_computeType;
+	workerOptions.m_cpuThreads = projects.whisper().m_cpuThreads;
+	workerOptions.m_language = projects.whisper().m_language;
+	workerAdapter.setOptions(workerOptions);
+	transcriptionQueue.setTranscriber(
+		[&workerAdapter](
+			const QString& jobId,
+			const QString& audioPath,
+			const QString& prompt,
+			std::function<void(const deck::TranscriptResult&, const QString&)> done
+		)
+		{
+			workerAdapter.transcribe(jobId, audioPath, prompt, std::move(done));
+		}
+	);
+	transcriptionQueue.setCanceller(
+		[&workerAdapter]()
+		{
+			workerAdapter.cancel();
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::transcriptionRequested,
+		&transcriptionQueue,
+		[&transcriptionQueue](const deck::TranscriptionRequest& request)
+		{
+			deck::TranscriptionQueueJob job;
+			job.m_jobId = request.m_jobId;
+			job.m_sessionKey = request.m_sessionKey;
+			job.m_observationId = request.m_observationId;
+			job.m_draftId = request.m_draftId;
+			job.m_takeId = request.m_takeId;
+			job.m_audioPath = request.m_audioPath;
+			job.m_prompt = request.m_prompt;
+			transcriptionQueue.submit(job);
+		}
+	);
+	QObject::connect(
+		&transcriptionQueue,
+		&deck::TranscriptionQueue::jobFinished,
+		&controller,
+		[&controller](
+			const QString& jobId, const deck::TranscriptResult& result, const QString& error
+		)
+		{
+			controller.completeTranscription(jobId, result, error);
+		}
+	);
+
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::sharingChanged,
+		&window,
+		&MainWindow::setSharingState
+	);
+	tray.setController(&controller);
+	window.setTrayAvailable(tray.isAvailable());
+	QObject::connect(&tray, &TrayController::showRequested, &window, &MainWindow::showAndRaise);
+	QObject::connect(&tray, &TrayController::hideRequested, &window, &QWidget::hide);
+	QObject::connect(
+		&tray, &TrayController::startRequested, &window, &MainWindow::startCurrentSession
+	);
+	QObject::connect(&tray, &TrayController::endRequested, &window, &MainWindow::endCurrentSession);
+	QObject::connect(
+		&tray, &TrayController::settingsRequested, &window, &MainWindow::openSettingsDialog
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::visibilityRequested,
+		&window,
+		[&window](bool show)
+		{
+			if (show)
+			{
+				window.showAndRaise();
+			}
+			else
+			{
+				window.hide();
+			}
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::notification,
+		&tray,
+		[&tray](const QString& text, const QString& kind)
+		{
+			tray.showMessage(QStringLiteral("Playtest Deck"), text, kind);
+		}
+	);
+	QObject::connect(
+		&commandServer, &deck::LocalCommandServer::activated, &window, &MainWindow::showAndRaise
+	);
+	deck::CommandRouter router(&controller);
+	deck::ReportExporter reportExporter;
+	router.setReportHandler(
+		[&controller, &reportExporter]() -> QJsonObject
+		{
+			const deck::SessionState* latest = controller.latestSession();
+			if (!latest)
+			{
+				QJsonObject error;
+				error.insert(
+					QStringLiteral("_error"),
+					QStringLiteral("No completed or active session to export")
+				);
+				return error;
+			}
+			const QString directory = controller.store()->directoryFor(*latest);
+			QString error;
+			if (!reportExporter.exportSession(*latest, directory, {}, &error))
+			{
+				QJsonObject result;
+				result.insert(QStringLiteral("_error"), error);
+				return result;
+			}
+			QJsonObject payload;
+			payload.insert(
+				QStringLiteral("report"), QDir(directory).filePath(QStringLiteral("REPORT.md"))
+			);
+			payload.insert(
+				QStringLiteral("observations"),
+				QDir(directory).filePath(QStringLiteral("observations.jsonl"))
+			);
+			payload.insert(QStringLiteral("session"), latest->m_id);
+			return payload;
+		}
+	);
+	commandServer.setHandler(
+		[&router](const QJsonObject& request)
+		{
+			return router.handle(request);
+		}
+	);
+	QObject::connect(
+		&window,
+		&MainWindow::quitRequested,
+		&app,
+		[&window, &app]
+		{
+			window.prepareQuit();
+			app.quit();
+		}
+	);
+	QObject::connect(&tray, &TrayController::quitRequested, &app, &QCoreApplication::quit);
+	QObject::connect(
+		&app,
+		&QCoreApplication::aboutToQuit,
+		&window,
+		[&controller,
+		 &window,
+		 &store,
+		 &captureService,
+		 &captureStream,
+		 &audioRecorder,
+		 &transcriptionQueue,
+		 &workerAdapter]
+		{
+			window.prepareQuit();
+			if (!captureService.activeJobId().isEmpty())
+			{
+				captureService.cancel(captureService.activeJobId());
+			}
+			captureStream.stop();
+			controller.shutdown();
+			audioRecorder.stop();
+			transcriptionQueue.cancelAll();
+			workerAdapter.close();
+			store.waitForWrites(15000);
+		}
+	);
+
+	controller.resumePendingWork();
+	tray.show();
+	if (!trayLaunch || !tray.isAvailable())
+	{
+		window.showAndRaise();
+	}
+	return app.exec();
+}

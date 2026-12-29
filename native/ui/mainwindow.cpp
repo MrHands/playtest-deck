@@ -1,0 +1,832 @@
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDateTime>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFormLayout>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QLabel>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
+#include <QPushButton>
+#include <QSettings>
+#include <QTextBrowser>
+#include <QTimer>
+#include <QUuid>
+#include <QVBoxLayout>
+#include <algorithm>
+
+#include "../storage/reportexporter.hpp"
+#include "mainwindow.hpp"
+#include "reviewwindow.hpp"
+
+namespace
+{
+	QIcon makeButtonIcon(const QString& color, const QString& glyph)
+	{
+		QPixmap pixmap(48, 48);
+		pixmap.fill(Qt::transparent);
+		QPainter painter(&pixmap);
+		painter.setRenderHint(QPainter::Antialiasing);
+		painter.setPen(Qt::NoPen);
+		painter.setBrush(QColor(QStringLiteral("#20222e")));
+		painter.drawRoundedRect(QRectF(1, 1, 46, 46), 10, 10);
+		painter.setPen(QColor(color));
+		QFont font = painter.font();
+		font.setPointSize(22);
+		font.setBold(true);
+		painter.setFont(font);
+		painter.drawText(pixmap.rect(), Qt::AlignCenter, glyph);
+		return QIcon(pixmap);
+	}
+
+	QPushButton* makeDeckButton(const QString& text, const QString& color, const QString& glyph)
+	{
+		auto* button = new QPushButton(text);
+		button->setIcon(makeButtonIcon(color, glyph));
+		button->setIconSize(QSize(40, 40));
+		button->setMinimumHeight(72);
+		button->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+		QFont font = button->font();
+		font.setPointSize(11);
+		font.setBold(true);
+		button->setFont(font);
+		button->setStyleSheet(
+			QStringLiteral(
+				"QPushButton { background: %1; color: #111520; border: none; border-radius: 12px; "
+				"padding: 8px 12px; text-align: left; }"
+				"QPushButton:disabled { background: #3a3d4d; color: #8d90a0; }"
+				"QPushButton:checked { border: 3px solid #ffffff; }"
+			)
+				.arg(color)
+		);
+		return button;
+	}
+
+	QString statusText(const QJsonObject& status)
+	{
+		const QJsonObject recording = status.value(QStringLiteral("recording")).toObject();
+		const QJsonValue activeValue = status.value(QStringLiteral("active"));
+		const QJsonValue latestValue = status.value(QStringLiteral("latest"));
+		if (!recording.isEmpty())
+		{
+			return QStringLiteral("● %1 #%2")
+				.arg(recording.value(QStringLiteral("state")).toString().toUpper())
+				.arg(recording.value(QStringLiteral("id")).toString());
+		}
+		if (activeValue.isObject())
+		{
+			const QJsonObject active = activeValue.toObject();
+			return QStringLiteral("Live · %1").arg(active.value(QStringLiteral("id")).toString());
+		}
+		if (latestValue.isObject())
+		{
+			const QJsonObject latest = latestValue.toObject();
+			return QStringLiteral("Session %1 · %2")
+				.arg(latest.value(QStringLiteral("status")).toString())
+				.arg(latest.value(QStringLiteral("id")).toString());
+		}
+		return QStringLiteral("Ready to start");
+	}
+
+	QString entryText(const QJsonObject& entry)
+	{
+		QStringList images;
+		for (const auto& image : entry.value(QStringLiteral("images")).toArray())
+		{
+			const QJsonObject shot = image.toObject();
+			const QString error = shot.value(QStringLiteral("error")).toString();
+			images.append(
+				shot.value(QStringLiteral("kind")).toString() + QLatin1Char(' ') +
+				(error.isEmpty() ? shot.value(QStringLiteral("status")).toString() : error)
+			);
+		}
+		QString detail = entry.value(QStringLiteral("error")).toString();
+		if (detail.isEmpty())
+		{
+			detail = entry.value(QStringLiteral("transcript")).toString();
+		}
+		if (detail.isEmpty())
+		{
+			const QString status = entry.value(QStringLiteral("status")).toString();
+			detail = status == QStringLiteral("none") ? QString() : status;
+		}
+		QString line = QStringLiteral("#%1  %2  ·  %3")
+						   .arg(entry.value(QStringLiteral("id")).toString())
+						   .arg(entry.value(QStringLiteral("kind")).toString())
+						   .arg(entry.value(QStringLiteral("time")).toString());
+		if (!detail.isEmpty())
+		{
+			line += QLatin1Char('\n') + detail;
+		}
+		if (!images.isEmpty())
+		{
+			line += QStringLiteral("  ·  ") + images.join(QStringLiteral(", "));
+		}
+		return line;
+	}
+} // namespace
+
+MainWindow::MainWindow(
+	deck::ProjectStore* projects, deck::SessionController* controller, QWidget* parent
+)
+	: QWidget(parent), m_projects(projects), m_controller(controller)
+{
+	setWindowTitle(QStringLiteral("Playtest Deck"));
+	resize(1080, 780);
+	auto* layout = new QVBoxLayout(this);
+
+	auto* header = new QHBoxLayout;
+	auto* title = new QLabel(QStringLiteral("▦ Playtest Deck"));
+	QFont titleFont = title->font();
+	titleFont.setPointSize(18);
+	titleFont.setBold(true);
+	title->setFont(titleFont);
+	header->addWidget(title);
+	header->addStretch(1);
+	m_stateLabel = new QLabel;
+	m_stateLabel->setObjectName(QStringLiteral("state"));
+	m_stateLabel->setStyleSheet(QStringLiteral("font-weight: bold; font-size: 13pt;"));
+	header->addWidget(m_stateLabel);
+	layout->addLayout(header);
+
+	auto* projectRow = new QHBoxLayout;
+	projectRow->addWidget(new QLabel(QStringLiteral("Project:")));
+	m_projectCombo = new QComboBox;
+	m_projectCombo->setMinimumWidth(260);
+	projectRow->addWidget(m_projectCombo);
+	m_elapsedLabel = new QLabel(QStringLiteral("00:00:00"));
+	m_elapsedLabel->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13pt;"));
+	projectRow->addWidget(m_elapsedLabel);
+	projectRow->addStretch(1);
+	m_sharingLabel = new QLabel(QStringLiteral("Capture sharing: OFF"));
+	m_sharingLabel->setStyleSheet(QStringLiteral("color: #8d90a0;"));
+	projectRow->addWidget(m_sharingLabel);
+	m_pendingLabel = new QLabel(QStringLiteral("0 pending"));
+	projectRow->addWidget(m_pendingLabel);
+	layout->addLayout(projectRow);
+
+	auto* keysLayout = new QGridLayout;
+	keysLayout->setSpacing(10);
+	m_startButton = makeDeckButton(
+		QStringLiteral("Start session"), QStringLiteral("#baff68"), QStringLiteral("▶")
+	);
+	m_noteButton = makeDeckButton(
+		QStringLiteral("Record note"), QStringLiteral("#ff839a"), QStringLiteral("●")
+	);
+	m_screenshotButton = makeDeckButton(
+		QStringLiteral("Screenshot"), QStringLiteral("#69d9ff"), QStringLiteral("▣")
+	);
+	m_endButton = makeDeckButton(
+		QStringLiteral("End session"), QStringLiteral("#ffc174"), QStringLiteral("■")
+	);
+	m_bugButton = makeDeckButton(
+		QStringLiteral("Report bug"), QStringLiteral("#ffa16f"), QStringLiteral("⚑")
+	);
+	m_positiveButton = makeDeckButton(
+		QStringLiteral("Record win"), QStringLiteral("#ff94d8"), QStringLiteral("♥")
+	);
+	m_bookmarkButton =
+		makeDeckButton(QStringLiteral("Bookmark"), QStringLiteral("#c1a0ff"), QStringLiteral("★"));
+	m_reportButton = makeDeckButton(
+		QStringLiteral("View report"), QStringLiteral("#97acff"), QStringLiteral("▤")
+	);
+	m_drawButton = makeDeckButton(
+		QStringLiteral("Draw & save"), QStringLiteral("#8affd1"), QStringLiteral("✎")
+	);
+	keysLayout->addWidget(m_startButton, 0, 0);
+	keysLayout->addWidget(m_noteButton, 0, 1);
+	keysLayout->addWidget(m_screenshotButton, 0, 2);
+	keysLayout->addWidget(m_endButton, 0, 3);
+	keysLayout->addWidget(m_bugButton, 1, 0);
+	keysLayout->addWidget(m_positiveButton, 1, 1);
+	keysLayout->addWidget(m_bookmarkButton, 1, 2);
+	keysLayout->addWidget(m_reportButton, 1, 3);
+	keysLayout->addWidget(m_drawButton, 2, 0);
+	layout->addLayout(keysLayout);
+
+	auto* tools = new QHBoxLayout;
+	m_hideButton = new QPushButton(QStringLiteral("Hide to tray"));
+	m_settingsButton = new QPushButton(QStringLiteral("Settings"));
+	auto* review = new QPushButton(QStringLiteral("Review sessions"));
+	auto* diagnostics = new QPushButton(QStringLiteral("Diagnostics"));
+	auto* quit = new QPushButton(QStringLiteral("Quit"));
+	tools->addWidget(m_hideButton);
+	tools->addWidget(m_settingsButton);
+	tools->addWidget(review);
+	tools->addWidget(diagnostics);
+	tools->addStretch(1);
+	tools->addWidget(quit);
+	connect(
+		diagnostics,
+		&QPushButton::clicked,
+		this,
+		[this]()
+		{
+			emit diagnosticsRequested();
+		}
+	);
+	connect(
+		review,
+		&QPushButton::clicked,
+		this,
+		[this]()
+		{
+			auto* window = new ReviewWindow(m_projects, m_controller);
+			window->setAttribute(Qt::WA_DeleteOnClose);
+			window->show();
+		}
+	);
+	layout->addLayout(tools);
+
+	m_noticeLabel = new QLabel;
+	m_noticeLabel->setWordWrap(true);
+	m_noticeLabel->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+	layout->addWidget(m_noticeLabel);
+
+	auto* content = new QHBoxLayout;
+	auto* feedColumn = new QVBoxLayout;
+	auto* feedHeading = new QLabel(QStringLiteral("Session log"));
+	QFont headingFont = feedHeading->font();
+	headingFont.setBold(true);
+	feedHeading->setFont(headingFont);
+	feedColumn->addWidget(feedHeading);
+	m_feed = new QListWidget;
+	m_feed->setWordWrap(true);
+	feedColumn->addWidget(m_feed, 1);
+	content->addLayout(feedColumn, 3);
+
+	auto* historyColumn = new QVBoxLayout;
+	auto* historyHeading = new QLabel(QStringLiteral("Native session history (read-only)"));
+	historyHeading->setFont(headingFont);
+	historyColumn->addWidget(historyHeading);
+	m_history = new QListWidget;
+	historyColumn->addWidget(m_history, 1);
+	m_historyDetail = new QTextBrowser;
+	m_historyDetail->setMaximumHeight(180);
+	historyColumn->addWidget(m_historyDetail);
+	content->addLayout(historyColumn, 2);
+	layout->addLayout(content, 1);
+
+	connect(m_startButton, &QPushButton::clicked, this, &MainWindow::onStart);
+	connect(m_endButton, &QPushButton::clicked, this, &MainWindow::onEnd);
+	connect(m_noteButton, &QPushButton::clicked, this, &MainWindow::onNote);
+	connect(m_positiveButton, &QPushButton::clicked, this, &MainWindow::onPositive);
+	connect(m_screenshotButton, &QPushButton::clicked, this, &MainWindow::onScreenshot);
+	connect(m_bookmarkButton, &QPushButton::clicked, this, &MainWindow::onBookmark);
+	connect(m_bugButton, &QPushButton::clicked, this, &MainWindow::onBug);
+	connect(m_drawButton, &QPushButton::clicked, this, &MainWindow::onDraw);
+	connect(m_reportButton, &QPushButton::clicked, this, &MainWindow::onReport);
+	connect(m_hideButton, &QPushButton::clicked, this, &MainWindow::onHide);
+	connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::onSettings);
+	connect(quit, &QPushButton::clicked, this, &MainWindow::onQuit);
+	connect(m_history, &QListWidget::itemSelectionChanged, this, &MainWindow::onHistorySelected);
+	connect(m_controller, &deck::SessionController::stateChanged, this, &MainWindow::refresh);
+	connect(
+		m_controller, &deck::SessionController::activeSessionChanged, this, &MainWindow::refresh
+	);
+	connect(
+		m_controller,
+		&deck::SessionController::notification,
+		this,
+		[this](const QString& text, const QString&)
+		{
+			m_noticeLabel->setText(text);
+			refresh();
+		}
+	);
+	connect(
+		m_controller,
+		&deck::SessionController::errorOccurred,
+		this,
+		[this](const QString& message)
+		{
+			m_noticeLabel->setText(QStringLiteral("Error: ") + message);
+		}
+	);
+	connect(
+		m_controller->store(),
+		&deck::SessionStore::sessionChanged,
+		this,
+		[this](const QString&)
+		{
+			updateHistory();
+		}
+	);
+	for (const auto& project : m_projects->projects())
+	{
+		m_projectCombo->addItem(project.m_label, project.m_id);
+	}
+	auto* timer = new QTimer(this);
+	timer->setInterval(500);
+	connect(timer, &QTimer::timeout, this, &MainWindow::updateState);
+	timer->start();
+	refresh();
+}
+
+void MainWindow::setCapabilities(bool capture, bool audio, bool draw, bool bug)
+{
+	m_captureAvailable = capture;
+	m_audioAvailable = audio;
+	m_drawAvailable = draw;
+	m_bugAvailable = bug;
+	refresh();
+}
+
+void MainWindow::setSharingState(bool sharing, const QString& description)
+{
+	if (sharing)
+	{
+		m_sharingLabel->setText(
+			QStringLiteral("Capture sharing: ON") +
+			(description.isEmpty() ? QString() : QStringLiteral(" · ") + description)
+		);
+		m_sharingLabel->setStyleSheet(QStringLiteral("color: #baff68; font-weight: bold;"));
+	}
+	else
+	{
+		m_sharingLabel->setText(QStringLiteral("Capture sharing: OFF"));
+		m_sharingLabel->setStyleSheet(QStringLiteral("color: #8d90a0;"));
+	}
+}
+
+void MainWindow::setTrayAvailable(bool available)
+{
+	m_trayAvailable = available;
+	m_hideButton->setEnabled(available);
+	m_hideButton->setText(available ? QStringLiteral("Hide to tray") : QStringLiteral("No tray"));
+}
+
+void MainWindow::prepareQuit()
+{
+	m_allowClose = true;
+}
+
+bool MainWindow::editEveryScreenshot(const QString& projectId) const
+{
+	QSettings settings;
+	return settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool();
+}
+
+void MainWindow::showAndRaise()
+{
+	showNormal();
+	raise();
+	activateWindow();
+}
+
+void MainWindow::closeEvent(QCloseEvent* event)
+{
+	if (!m_allowClose && m_trayAvailable)
+	{
+		event->ignore();
+		hide();
+		return;
+	}
+	event->accept();
+	if (!m_allowClose)
+	{
+		emit quitRequested();
+	}
+}
+
+void MainWindow::execute(const deck::Command& command)
+{
+	deck::Command request = command;
+	if (request.m_requestId.isEmpty())
+	{
+		request.m_requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+	}
+	const deck::CommandResult result = m_controller->execute(request);
+	if (!result.m_accepted)
+	{
+		m_noticeLabel->setText(
+			QStringLiteral("Action failed: ") +
+			(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error)
+		);
+	}
+	refresh();
+}
+
+QString MainWindow::activeProjectId() const
+{
+	if (const auto* active = m_controller->activeSession())
+	{
+		return active->m_project;
+	}
+	return m_projectCombo->currentData().toString();
+}
+
+void MainWindow::startCurrentSession()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::StartSession;
+	command.m_project = m_projectCombo->currentData().toString();
+	execute(command);
+}
+
+void MainWindow::endCurrentSession()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::EndSession;
+	command.m_project = activeProjectId();
+	execute(command);
+}
+
+void MainWindow::onStart()
+{
+	startCurrentSession();
+}
+
+void MainWindow::onEnd()
+{
+	endCurrentSession();
+}
+
+void MainWindow::onNote()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::ToggleNote;
+	command.m_kind = deck::ObservationKind::Observation;
+	command.m_project = activeProjectId();
+	execute(command);
+}
+
+void MainWindow::onPositive()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::ToggleNote;
+	command.m_kind = deck::ObservationKind::Positive;
+	command.m_project = activeProjectId();
+	execute(command);
+}
+
+void MainWindow::onScreenshot()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::CaptureScreenshot;
+	command.m_kind = deck::ObservationKind::Screenshot;
+	command.m_project = activeProjectId();
+	command.m_editAfterCapture = editEveryScreenshot(activeProjectId());
+	execute(command);
+}
+
+void MainWindow::onBookmark()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::CaptureScreenshot;
+	command.m_kind = deck::ObservationKind::Bookmark;
+	command.m_project = activeProjectId();
+	command.m_editAfterCapture = editEveryScreenshot(activeProjectId());
+	execute(command);
+}
+
+void MainWindow::onBug()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::ReportBug;
+	command.m_project = activeProjectId();
+	execute(command);
+}
+
+void MainWindow::onDraw()
+{
+	deck::Command command;
+	command.m_type = deck::CommandType::DrawAndSave;
+	command.m_kind = deck::ObservationKind::Screenshot;
+	command.m_project = activeProjectId();
+	command.m_editAfterCapture = true;
+	execute(command);
+}
+
+void MainWindow::onReport()
+{
+	showReportPreview();
+}
+
+void MainWindow::onHide()
+{
+	hide();
+}
+
+void MainWindow::onQuit()
+{
+	emit quitRequested();
+}
+
+void MainWindow::onSettings()
+{
+	openSettingsDialog();
+}
+
+void MainWindow::openSettingsDialog()
+{
+	QDialog dialog(this);
+	dialog.setWindowTitle(QStringLiteral("Playtest Deck settings"));
+	auto* layout = new QVBoxLayout(&dialog);
+	auto* form = new QFormLayout;
+	form->addRow(QStringLiteral("Native configuration"), new QLabel(m_projects->configPath()));
+	form->addRow(
+		QStringLiteral("Native output directory"), new QLabel(m_projects->outputDirectory())
+	);
+	if (!m_projects->legacyOutputDirectory().isEmpty())
+	{
+		form->addRow(
+			QStringLiteral("Legacy output (read-only)"),
+			new QLabel(m_projects->legacyOutputDirectory())
+		);
+	}
+	form->addRow(
+		QStringLiteral("Local UI preferences"),
+		new QLabel(QStringLiteral("Stored with QSettings, separate from project state."))
+	);
+	layout->addLayout(form);
+	QSettings settings;
+	const QString projectId = m_projectCombo->currentData().toString();
+	auto* editEvery = new QPushButton(
+		settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool()
+			? QStringLiteral("Edit every screenshot: ON (click to disable)")
+			: QStringLiteral("Edit every screenshot: OFF (click to enable)")
+	);
+	connect(
+		editEvery,
+		&QPushButton::clicked,
+		&dialog,
+		[&settings, &dialog, projectId, editEvery]
+		{
+			const bool current =
+				settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool();
+			settings.setValue(QStringLiteral("editEveryScreenshot/") + projectId, !current);
+			editEvery->setText(
+				!current ? QStringLiteral("Edit every screenshot: ON (click to disable)")
+						 : QStringLiteral("Edit every screenshot: OFF (click to enable)")
+			);
+		}
+	);
+	layout->addWidget(editEvery);
+	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	layout->addWidget(buttons);
+	dialog.exec();
+}
+
+void MainWindow::onHistorySelected()
+{
+	const auto selected = m_history->selectedItems();
+	if (selected.isEmpty())
+	{
+		m_historyDetail->clear();
+		return;
+	}
+	const QString key = selected.first()->data(Qt::UserRole).toString();
+	const deck::SessionState* session = m_controller->store()->session(key);
+	if (!session)
+	{
+		m_historyDetail->clear();
+		return;
+	}
+	QString detail = QStringLiteral("%1 · %2\nStarted: %3\nStatus: %4\nObservations: %5\n")
+						 .arg(session->m_project)
+						 .arg(session->m_id)
+						 .arg(session->m_startedAt)
+						 .arg(deck::sessionStatusName(session->m_status))
+						 .arg(session->m_observations.size());
+	for (const auto& observation : session->m_observations)
+	{
+		detail += QStringLiteral("\n#%1 %2 · %3 · %4")
+					  .arg(observation.m_id)
+					  .arg(deck::observationKindName(observation.m_kind))
+					  .arg(observation.m_capturedAt)
+					  .arg(
+						  observation.m_transcriptStatus == QStringLiteral("none")
+							  ? observation.m_recordingStatus
+							  : observation.m_transcriptStatus
+					  );
+		const QString text = observation.m_hasEditedTranscript ? observation.m_editedTranscript
+															   : observation.m_transcript;
+		if (!text.isEmpty())
+		{
+			detail += QLatin1Char('\n') + text;
+		}
+	}
+	m_historyDetail->setPlainText(detail);
+}
+
+void MainWindow::updateHistory()
+{
+	const QString selectedKey = m_history->selectedItems().isEmpty()
+		? QString()
+		: m_history->selectedItems().first()->data(Qt::UserRole).toString();
+	QList<deck::SessionState> sessions = m_controller->store()->sessions().values();
+	std::sort(
+		sessions.begin(),
+		sessions.end(),
+		[](const deck::SessionState& left, const deck::SessionState& right)
+		{
+			return left.m_startedAt > right.m_startedAt;
+		}
+	);
+	m_history->clear();
+	for (const auto& session : sessions)
+	{
+		const QString label = QStringLiteral("%1 · %2 · %3 · %4 entries")
+								  .arg(session.m_project)
+								  .arg(session.m_id)
+								  .arg(deck::sessionStatusName(session.m_status))
+								  .arg(session.m_observations.size());
+		auto* item = new QListWidgetItem(label, m_history);
+		item->setData(Qt::UserRole, session.key());
+		if (session.key() == selectedKey)
+		{
+			item->setSelected(true);
+		}
+	}
+	const bool active = m_controller->activeSession() != nullptr;
+	m_history->setEnabled(!active);
+	if (active)
+	{
+		m_history->clearSelection();
+		m_historyDetail->clear();
+	}
+}
+
+void MainWindow::updateState()
+{
+	const QJsonObject status = m_controller->statusJson();
+	m_stateLabel->setText(statusText(status));
+	const QJsonValue activeValue = status.value(QStringLiteral("active"));
+	if (activeValue.isObject())
+	{
+		const QJsonObject active = activeValue.toObject();
+		const QDateTime started = QDateTime::fromString(
+			active.value(QStringLiteral("startedAt")).toString(), Qt::ISODateWithMs
+		);
+		if (!started.isValid())
+		{
+			const auto* session = m_controller->activeSession();
+			if (session)
+			{
+				const QDateTime parsed =
+					QDateTime::fromString(session->m_startedAt, Qt::ISODateWithMs);
+				const qint64 seconds = parsed.isValid()
+					? qMax<qint64>(0, parsed.secsTo(QDateTime::currentDateTimeUtc()))
+					: 0;
+				m_elapsedLabel->setText(QStringLiteral("%1:%2:%3")
+											.arg(seconds / 3600, 2, 10, QLatin1Char('0'))
+											.arg((seconds / 60) % 60, 2, 10, QLatin1Char('0'))
+											.arg(seconds % 60, 2, 10, QLatin1Char('0')));
+			}
+		}
+		else
+		{
+			const qint64 seconds = qMax<qint64>(0, started.secsTo(QDateTime::currentDateTimeUtc()));
+			m_elapsedLabel->setText(QStringLiteral("%1:%2:%3")
+										.arg(seconds / 3600, 2, 10, QLatin1Char('0'))
+										.arg((seconds / 60) % 60, 2, 10, QLatin1Char('0'))
+										.arg(seconds % 60, 2, 10, QLatin1Char('0')));
+		}
+	}
+	else
+	{
+		m_elapsedLabel->setText(QStringLiteral("--:--:--"));
+	}
+	const QJsonObject latest = status.value(QStringLiteral("latest")).toObject();
+	if (!latest.isEmpty())
+	{
+		m_pendingLabel->setText(QStringLiteral("%1 pending · %2 total")
+									.arg(latest.value(QStringLiteral("pending")).toInt())
+									.arg(status.value(QStringLiteral("pending")).toInt()));
+	}
+	else
+	{
+		m_pendingLabel->setText(QStringLiteral("0 pending"));
+	}
+}
+
+void MainWindow::refresh()
+{
+	const QJsonObject status = m_controller->statusJson();
+	const bool active = !status.value(QStringLiteral("active")).isNull() &&
+		status.value(QStringLiteral("active")).isObject();
+	const QJsonObject recording = status.value(QStringLiteral("recording")).toObject();
+	if (active)
+	{
+		const QJsonObject activeObject = status.value(QStringLiteral("active")).toObject();
+		const QString project = activeObject.value(QStringLiteral("project")).toString();
+		const int index = m_projectCombo->findData(project);
+		if (index >= 0)
+		{
+			m_projectCombo->setCurrentIndex(index);
+		}
+	}
+	m_projectCombo->setEnabled(!active);
+
+	QString recordingKind;
+	if (!recording.isEmpty())
+	{
+		const QString recordingId = recording.value(QStringLiteral("id")).toString();
+		for (const auto& entry : status.value(QStringLiteral("entries")).toArray())
+		{
+			const QJsonObject entryObject = entry.toObject();
+			if (entryObject.value(QStringLiteral("id")).toString() == recordingId)
+			{
+				recordingKind = entryObject.value(QStringLiteral("kind")).toString();
+				break;
+			}
+		}
+	}
+	const bool recordingStopping =
+		recording.value(QStringLiteral("state")).toString() == QStringLiteral("stopping");
+	const bool noteLive = recordingKind == QStringLiteral("observation");
+	const bool positiveLive = recordingKind == QStringLiteral("positive");
+	m_startButton->setEnabled(!active && !m_projectCombo->currentData().toString().isEmpty());
+	m_endButton->setEnabled(active);
+	m_noteButton->setEnabled(
+		m_audioAvailable && active &&
+		(!recording.isEmpty() ? (noteLive && !recordingStopping) : true)
+	);
+	m_positiveButton->setEnabled(
+		m_audioAvailable && active &&
+		(!recording.isEmpty() ? (positiveLive && !recordingStopping) : true)
+	);
+	m_noteButton->setText(
+		noteLive ? QStringLiteral("Stop recording") : QStringLiteral("Record note")
+	);
+	m_positiveButton->setText(
+		positiveLive ? QStringLiteral("Stop recording") : QStringLiteral("Record win")
+	);
+	m_screenshotButton->setEnabled(m_captureAvailable && active);
+	m_bookmarkButton->setEnabled(m_captureAvailable && active);
+	m_bugButton->setEnabled(m_bugAvailable && active);
+	m_drawButton->setEnabled(m_drawAvailable && active);
+	const QJsonValue latestValue = status.value(QStringLiteral("latest"));
+	m_reportButton->setEnabled(latestValue.isObject());
+
+	const QString signature =
+		QString::fromUtf8(QJsonDocument(status.value(QStringLiteral("entries")).toArray()).toJson()
+		);
+	if (m_feed->property("signature").toString() != signature)
+	{
+		m_feed->setProperty("signature", signature);
+		m_feed->clear();
+		const QJsonArray entries = status.value(QStringLiteral("entries")).toArray();
+		if (entries.isEmpty())
+		{
+			m_feed->addItem(QStringLiteral("Your screenshots and spoken notes will appear here."));
+		}
+		for (int index = entries.size() - 1; index >= 0; --index)
+		{
+			m_feed->addItem(entryText(entries.at(index).toObject()));
+		}
+	}
+	updateState();
+	updateHistory();
+}
+
+void MainWindow::showReportPreview()
+{
+	const auto* latest = m_controller->latestSession();
+	if (!latest)
+	{
+		m_noticeLabel->setText(QStringLiteral("No report exists yet."));
+		return;
+	}
+	const QString directory = m_controller->store()->directoryFor(*latest);
+	deck::ReportExporter exporter;
+	QString exportError;
+	if (!exporter.exportSession(*latest, directory, {}, &exportError))
+	{
+		m_noticeLabel->setText(QStringLiteral("Could not export report: ") + exportError);
+		return;
+	}
+	QFile report(QDir(directory).filePath(QStringLiteral("REPORT.md")));
+	if (!report.open(QIODevice::ReadOnly))
+	{
+		m_noticeLabel->setText(
+			QStringLiteral("Portable report is not available yet for this session.")
+		);
+		return;
+	}
+	QDialog dialog(this);
+	dialog.setWindowTitle(QStringLiteral("Playtest report"));
+	dialog.resize(760, 620);
+	auto* layout = new QVBoxLayout(&dialog);
+	auto* text = new QTextBrowser;
+	text->setPlainText(QString::fromUtf8(report.readAll()));
+	layout->addWidget(text);
+	auto* close = new QDialogButtonBox(QDialogButtonBox::Close);
+	connect(close, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+	layout->addWidget(close);
+	dialog.exec();
+}

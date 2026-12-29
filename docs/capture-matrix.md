@@ -8,11 +8,11 @@ product work until the supported mode meets the exit criteria. No continuous vid
 
 ## Hosts
 
-| Host                    | OS / compositor                                           | Toolchain             | Scaling                                    | Evidence                                                                                                                                   |
-| ----------------------- | --------------------------------------------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.11.0 | DPR 1.5; 3840x2160 display, 960x540 target | Native window/display and hidden-probe checks passed with Qt 6.11; Qt 6.8.x checks pending                                                 |
-| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3  | Not observed                               | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke and Wayland platform launch passed; desktop capture, portal and device checks pending |
-| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended     | Not observed                               | Secondary coverage pending                                                                                                                 |
+| Host                    | OS / compositor                                           | Toolchain                                | Scaling                                    | Evidence                                                                                                                                                                                                                                                                      |
+| ----------------------- | --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.8.3 (6.11.0 historical) | DPR 1.5; 3840x2160 display, 960x540 target | Qt 6.8.3 configure/build, CTest 2/2, ten-frame WGC window/display checks, hidden probe, covered/fullscreen, per-shot and source-loss checks passed on generated targets; manual permission/indicator, exclusive-game, unplugged-display, mixed-DPI and restart checks pending |
+| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3                     | Not observed                               | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke and Wayland platform launch passed; desktop capture, portal and device checks pending                                                                                                                                    |
+| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended                        | Not observed                               | Secondary coverage pending                                                                                                                                                                                                                                                    |
 
 ## Candidate Backends
 
@@ -48,17 +48,17 @@ implemented when a source, permission or rectangle fails.
 
 ## Checks
 
-| Scenario                            | Windows native WGC                                                                                    | Windows Qt path                                            | Bazzite portal                                            | Fedora portal                   |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------- | ------------------------------- |
-| Ten changing frames, probe excluded | Passed window/display; actual hidden-probe window check passed                                        | Window passed without deck; display failed                 | Pending                                                   | Pending                         |
-| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks                               | Window passed; display corner failure blocks qualification | Synthetic only; desktop pending                           | Synthetic only; desktop pending |
-| Persistent versus per-shot latency  | Measured for window and display, see below                                                            | Measured for window only                                   | Pending                                                   | Pending                         |
-| Consent / cancel / re-prompt        | Pending                                                                                               | Pending                                                    | Pending                                                   | Pending                         |
-| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed; OS revocation/indicator check pending                 | Per-shot teardown/restart passed; OS checks pending        | Pending                                                   | Pending                         |
-| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved                                | Pending                                                    | Pending                                                   | Pending                         |
-| Covered / minimized / fullscreen    | Covered and Qt-fullscreen target passed; minimized source rejected; exclusive-fullscreen game pending | Pending                                                    | Pending                                                   | Pending                         |
-| Restart / authorization restoration | No restoration implemented; pending OS check                                                          | Pending                                                    | Qt 6.8 has no persistence token; physical prompts pending | Same                            |
-| Fractional or mixed DPI             | DPR 1.5 passed; mixed-monitor and scale-change checks pending                                         | Window DPR 1.5 passed; other checks pending                | Pending                                                   | Pending                         |
+| Scenario                            | Windows native WGC                                                                                                            | Windows Qt path                                                                        | Bazzite portal                                            | Fedora portal                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------- |
+| Ten changing frames, probe excluded | Passed window/display with Qt 6.8.3; actual hidden-probe window check passed                                                  | Window passed without deck with Qt 6.8.3; display still fails target-corner validation | Pending                                                   | Pending                         |
+| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks with Qt 6.8.3                                         | Window passed; display corner failure blocks qualification                             | Synthetic only; desktop pending                           | Synthetic only; desktop pending |
+| Persistent versus per-shot latency  | Measured for window and display with Qt 6.8.3, see below                                                                      | Measured for window with Qt 6.8.3                                                      | Pending                                                   | Pending                         |
+| Consent / cancel / re-prompt        | Pending manual check (WGC exposes no consent dialog on this host)                                                             | Pending                                                                                | Pending                                                   | Pending                         |
+| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed with Qt 6.8.3; OS indicator/revocation check pending                           | Per-shot teardown/restart passed; OS checks pending                                    | Pending                                                   | Pending                         |
+| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved with Qt 6.8.3                                          | Pending                                                                                | Pending                                                   | Pending                         |
+| Covered / minimized / fullscreen    | Covered and Qt-fullscreen generated target passed with Qt 6.8.3; minimized source rejected; exclusive-fullscreen game pending | Pending                                                                                | Pending                                                   | Pending                         |
+| Restart / authorization restoration | No restoration implemented; pending OS check                                                                                  | Pending                                                                                | Qt 6.8 has no persistence token; physical prompts pending | Same                            |
+| Fractional or mixed DPI             | DPR 1.5 passed with Qt 6.8.3; mixed-monitor and scale-change checks pending                                                   | Window DPR 1.5 passed; other checks pending                                            | Pending                                                   | Pending                         |
 
 ## Observed Windows Timing
 
@@ -77,6 +77,41 @@ The actual hidden-probe WGC run also passed ten captures and a saved PNG/JSON ro
 measured 529 ms for the first command and 253-271 ms thereafter, including the 250 ms settling
 interval; native presentation age was 3.2-16.5 ms. Only the final already-cropped image and metrics
 were written, into an auto-cleaned temporary directory. No real sessions were opened.
+
+### Qt 6.8.3 Windows re-run (2026-12-29)
+
+A Qt 6.8.3 MSVC 2022 kit (Core, Gui, Widgets, Multimedia, Test) was installed locally at
+`C:/SDK/Qt/6.8.3/msvc2022_64`. Configure and build used the `dev` preset without
+`DECK_ALLOW_NEWER_QT`; CTest passed 2/2 with the kit `bin` on `PATH`. Interactive commands ran on
+the same Windows desktop with generated targets and temporary output only. Complete outputs were
+saved under `C:/Users/Quinten/AppData/Local/Temp/kilo/qt68-evidence/`.
+
+| Command                                                              | Qt    | Result                                                                                                                              |
+| -------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--verify-wgc`                                                       | 6.8.3 | Exit 0; ten changing window frames, corners and crops verified; cold 431 ms, warm 47-96 ms (median 48 ms), native age 2.1-17.6 ms   |
+| `--verify-wgc --per-shot`                                            | 6.8.3 | Exit 0; ten frames; 257-289 ms (median 273 ms); native age 4.0-19.4 ms                                                              |
+| `--verify-wgc-display`                                               | 6.8.3 | Exit 0; ten 3840x2160 display frames and known target rectangle; cold 298 ms, warm 18-88 ms (median 65 ms), native age 14.8-41.9 ms |
+| `--verify-wgc-display --per-shot`                                    | 6.8.3 | Exit 0; ten frames; 268-316 ms (median 300 ms); native age 17.7-37.5 ms                                                             |
+| `--verify-wgc --covered`                                             | 6.8.3 | Exit 0; ten changing covered-target frames; 48-253 ms (median 49 ms)                                                                |
+| `--verify-wgc --fullscreen-target`                                   | 6.8.3 | Exit 0; ten fullscreen generated-target frames; 21-269 ms (median 61 ms)                                                            |
+| `--smoke-wgc`                                                        | 6.8.3 | Exit 0; hidden probe, ten changing frames, saved PNG/JSON round trip; 252-524 ms (median 272 ms), native age 3.2-13.9 ms            |
+| `--verify-qt` and `--verify-qt --per-shot`                           | 6.8.3 | Exit 0; ten window frames; persistent 14-407 ms (median 63 ms), per-shot 190-387 ms (median 203 ms); source age unknown (`-1`)      |
+| `--verify-qt-display` and `--verify-qt-display --per-shot`           | 6.8.3 | Exit 1; target-corner validation still fails; path remains non-qualified and is not a WGC fallback                                  |
+| `--smoke-wgc --close-target`, `--resize-target`, `--minimize-target` | 6.8.3 | Exit 1 with explicit loss/size errors and no final image saved                                                                      |
+
+These are automated generated-target observations. Manual OS consent/indicator, revocation,
+exclusive-fullscreen game, unplugged-display, mixed-DPI and restart/re-prompt checks remain pending
+on Windows; Bazzite/Fedora desktop capture remains pending. No physical support beyond the tested
+Windows WGC generated-window/display mode is claimed.
+
+## Product Capture Boundary Implementation (Synthetic Tests Only)
+
+The continuation implementation added `CaptureBoundary`, `CaptureService`, `CaptureSelector`, saved
+per-project boundaries and `FakeCaptureBackend` behind controller acceptance-time ownership.
+Synthetic tests verify source-pixel cropping, negative monitor origins, letterboxing, fractional DPI
+mapping, fixed-rectangle geometry rejection, full-window geometry following, unavailable-source
+rejection without fallback, cancel/late-callback isolation and immediate per-shot release. These are
+not new desktop observations; the qualification rows above remain unchanged and pending.
 
 Evidence supports persistent native WGC for the tested Windows mode. Do not select the Qt display
 path as a fallback for a WGC failure. Investigate its target-corner mismatch before relying on it.

@@ -141,6 +141,102 @@ test('legacy schema1 single screenshot recovers with relative link', async (t) =
 	assert.match(report, /!\[Observation 001\]\(screenshots\/001\.png\)/);
 });
 
+test('schema-less legacy session recovers like schema 1', async (t) => {
+	const output = await mkdtemp(join(tmpdir(), 'playtest-schemaless-legacy-'));
+	t.after(() => rm(output, { recursive: true, force: true }));
+	const source = join(output, 'demo', '2026-12-25-001');
+	await mkdir(join(source, 'screenshots'), { recursive: true });
+	await writeFile(join(source, 'screenshots', '001.png'), Buffer.from(PNG_BASE64, 'base64'));
+	await writeFile(
+		join(source, 'session.json'),
+		JSON.stringify({
+			project: 'demo',
+			id: '2026-12-25-001',
+			label: 'Demo',
+			startedAt: '2026-12-25T00:00:00Z',
+			status: 'active',
+			observations: [
+				{
+					id: '001',
+					kind: 'observation',
+					capturedAt: '2026-12-25T00:01:00Z',
+					screenshot: 'screenshots/001.png',
+					screenshotStatus: 'pending',
+					gitStatus: 'pending',
+					recordingStatus: 'none',
+					transcriptStatus: 'none',
+				},
+			],
+			git: null,
+		})
+	);
+	const recorder = new Recorder(settingsFor(output), { logger: quiet });
+	await recorder.initialize();
+	await recorder.waitIdle();
+	const session = recorder.sessions.get('demo/2026-12-25-001');
+	assert.equal(session.status, 'complete');
+	assert.equal(session.schema, undefined);
+	assert.equal(session.observations[0].screenshotStatus, 'saved');
+	const report = await readFile(join(source, 'REPORT.md'), 'utf8');
+	assert.match(report, /!\[Observation 001\]\(screenshots\/001\.png\)/);
+});
+
+test('future schema sessions are never recovered or rewritten', async (t) => {
+	const output = await mkdtemp(join(tmpdir(), 'playtest-future-schema-'));
+	t.after(() => rm(output, { recursive: true, force: true }));
+	const future = {
+		schema: 3,
+		project: 'demo',
+		id: '2026-12-28-001',
+		label: 'Demo',
+		startedAt: '2026-12-28T00:00:00Z',
+		status: 'active',
+		observations: [
+			{
+				id: '001',
+				kind: 'observation',
+				capturedAt: '2026-12-28T00:01:00Z',
+				screenshots: [],
+				gitStatus: 'pending',
+				recordingStatus: 'none',
+				transcriptStatus: 'none',
+			},
+		],
+		git: null,
+	};
+	const unknown = { ...future, schema: 99, id: '2026-12-28-002' };
+	for (const session of [future, unknown]) {
+		const dir = join(output, 'demo', session.id);
+		await mkdir(dir, { recursive: true });
+		await writeFile(join(dir, 'session.json'), JSON.stringify(session, null, 2) + '\n');
+	}
+	const beforeFuture = await readFile(
+		join(output, 'demo', '2026-12-28-001', 'session.json'),
+		'utf8'
+	);
+	const beforeUnknown = await readFile(
+		join(output, 'demo', '2026-12-28-002', 'session.json'),
+		'utf8'
+	);
+	const recorder = new Recorder(settingsFor(output), { logger: quiet });
+	await recorder.initialize();
+	await recorder.waitIdle();
+	assert.equal(recorder.sessions.size, 0);
+	assert.equal(recorder.latest, null);
+	assert.equal(
+		await readFile(join(output, 'demo', '2026-12-28-001', 'session.json'), 'utf8'),
+		beforeFuture
+	);
+	assert.equal(
+		await readFile(join(output, 'demo', '2026-12-28-002', 'session.json'), 'utf8'),
+		beforeUnknown
+	);
+	for (const id of ['2026-12-28-001', '2026-12-28-002']) {
+		const entries = await readdir(join(output, 'demo', id));
+		assert.deepEqual(entries, ['session.json']);
+	}
+});
+
 test('fixtures remain unchanged after recovery runs', async () => {
 	const after = await snapshot(FIXTURES);
 	assert.deepEqual(before, after);

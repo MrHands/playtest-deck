@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Playtest Deck
+Comment=Tray-resident local playtest evidence and bug capture
+Exec=playtest-deck --tray
+Icon=playtest-deck
+Terminal=false
+Categories=Utility;Development;

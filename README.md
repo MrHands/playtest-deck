@@ -2,7 +2,9 @@
 
 Record a thought while playing, capture the exact frame that illustrates it, and leave the session
 with a Markdown report. Use the local web deck, a MiraBox, or both. The recorder runs in your
-logged-in desktop session on Linux or Windows. No Deck Redirect, Docker or Node packages required.
+logged-in desktop session on Linux or Windows. No Deck Redirect, Docker or Node packages required. A
+native C++/Qt 6.8.x tray and CLI product is also built from `native/`; the legacy Node/web
+application documented below remains runnable during the migration/retirement gate.
 
 ![Playtest Deck during a sample session](preview.png)
 
@@ -110,17 +112,22 @@ the source. The capture server needs your desktop.
 Run `npm test`. The FFmpeg integration test uses a synthetic tone and skips when FFmpeg is missing.
 Other tests use temporary directories and simulated devices. GitHub Actions runs the suite on Linux.
 
-### Native capture probe (migration Phase 1)
+### Native product (Qt 6.8.x migration)
 
-The legacy recorder above remains the usable application. The new `native/` code is an isolated
-C++20 / Qt 6.8.x Widgets capture experiment, not a replacement deck. It does not read configuration
-or sessions, activate a microphone, install startup entries or run a control server.
+The legacy web recorder above remains runnable during migration. The native C++20 / Qt 6.8.x product
+in `native/` now provides the tray shell, serialized session controller and schema 3 store,
+project-specific capture boundaries and selectors, audio/worker transcription queue, freehand
+drawing, capture-first bug dialog with field-bound dictation, CLI and launch helpers, global
+shortcut status, review window, portable reports, diagnostics and opt-in startup management.
+Physical capture/microphone/MiraBox/clean-account checks remain pending in
+[the qualification checklist](docs/qualification-checklist.md); unsupported Wayland portal paths
+stay disabled and no pending platform support is claimed.
 
 Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
-Multimedia, Concurrent and Test. On Windows run in an x64 MSVC 2022 developer terminal with a
-Windows 10 SDK including C++/WinRT. Set `CMAKE_PREFIX_PATH` to your Qt kit; keep local paths out of
-tracked presets. On Wayland use Qt's FFmpeg multimedia backend with PipeWire and the KDE ScreenCast
-desktop portal available in the same graphical session.
+Multimedia, Concurrent, Network and Test. On Windows run in an x64 MSVC 2022 developer terminal with
+a Windows 10 SDK including C++/WinRT. Set `CMAKE_PREFIX_PATH` to your Qt kit; keep local paths out
+of tracked presets. The default configure rejects newer Qt kits; `-DDECK_ALLOW_NEWER_QT=ON` is for
+explicitly unqualified development checks only and never qualifies capture support.
 
 On hosts without a Qt 6.8.x kit, `.devcontainer/` builds Fedora 41 with Qt 6.8.3 (Core, Gui,
 Widgets, Multimedia, Concurrent and Test), CMake, Ninja, clang-format/clang-tidy 19, Node.js and
@@ -142,28 +149,64 @@ rootless Podman its root container user maps to the host user and `runArgs` disa
 separation. The container installs Kilo Code, passes the host `kilo-code.new.*` settings and mounts
 the host `~/.config/kilo` directory and `~/.local/share/kilo/auth.json`.
 
-The native code is split into explicit projects: `deck-core` (`native/core/`), `deck-test-support`
-(`native/testsupport/`), `deck-platform-windows` (`native/platform/windows/`, Windows only),
-`deck-capture` (`native/capture/`), `playtest-deck-probe` (`native/probe/`) and `capture-tests`
-(`native/tests/`). `native/CMakeLists.txt` only orders `add_subdirectory()` calls; each project
-lists its own headers, sources, include paths and dependencies. `deck-capture` privately links
-`deck-test-support` for synthetic mode until a later phase removes that prototype path. Use
-`-DBUILD_TESTING=OFF` to configure and build the probe without Qt Test.
+Native targets are split explicitly: `deck-core` (`native/core/` value types, `SessionController`,
+`TranscriptionQueue`, strokes and widget-independent rendering; plus `native/storage/`
+`ProjectStore`, `SessionStore`, `GitMetadataProvider`, `SessionReader`, `ReportExporter`),
+`deck-ipc` (`native/ipc/`, private local command protocol and `ShortcutManager`),
+`deck-platform-windows` (`native/platform/windows/`, Windows only), `deck-capture`
+(`native/capture/`), `deck-audio` (`native/audio/`), `deck-test-support` (`native/testsupport/`,
+deterministic test pattern, `FakeCaptureBackend`, `fakeworker.py`), `deck-ui` (`native/ui/`),
+`deck-cli` (`native/cli/`), `deck-startup` and `playtest-deck` (`native/app/`), `playtest-deck-cli`,
+`playtest-deck-launcher` (`native/launcher/`), `playtest-deck-probe` (`native/probe/`, optional with
+`-DDECK_BUILD_DEV_PROBE=OFF`) and the Qt Test executables under `native/tests/`. Shipping targets do
+not link probe/test-support; `-DBUILD_TESTING=OFF` configure and build without Qt Test.
+`native/deploy/` stages Windows portable/per-user and Linux AppDir/AppImage candidates
+(`package-windows`/`package-linux` targets); clean-account package validation (gate G3) and actual
+installation/startup changes (gate G4) remain pending.
 
 ```sh
-cmake --preset dev
+cmake --preset dev -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/msvc2022_64
 cmake --build --preset dev
 ctest --preset dev --output-on-failure
 ```
 
-Build output is under ignored `solution/`. With Ninja, run `solution/native/playtest-deck-probe`
-(append `.exe` on Windows). The test executable is `solution/native/capture-tests`. On Windows,
-building `playtest-deck-probe` runs Qt's `windeployqt` automatically beside the executable
-(`--debug` for Debug configurations, `--release` otherwise, including the offscreen platform
-plugin), so the probe runs without adding Qt to `PATH`. Keep the selected Qt kit's `bin` directory
-on `PATH` for `capture-tests` or CTest unless its runtime is deployed separately. Set
-`QT_MEDIA_BACKEND=ffmpeg` for the multimedia comparison path. The default CMake configure rejects Qt
-6.9+; `-DDECK_ALLOW_NEWER_QT=ON` allows explicitly unqualified development checks only.
+Build output is under ignored `solution/`; the product is `solution/native/playtest-deck`
+(`playtest-deck.exe` on Windows) and the CLI is `solution/native/playtest-deck-cli`. Keep the
+selected Qt kit's `bin` directory on `PATH` for test executables and CTest unless the runtime is
+deployed separately. On Windows, building `playtest-deck` and `playtest-deck-probe` runs Qt's
+`windeployqt` beside the executable (`--debug` for Debug, `--release` otherwise, including the
+offscreen platform plugin). The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON`
+allows explicitly unqualified development checks only.
+
+The native CLI sends commands through the private current-user local endpoint; a second
+`playtest-deck` launch activates the live owner and exits without another writer. Use `--tray` for
+graphical-session tray launch; this flag does not install login startup. Startup is opt-in/disable
+from Diagnostics, with one mechanism per install (Windows current-user Run key, Linux
+graphical-session systemd user unit preferred with XDG autostart alternative) and no machine-wide
+daemon or recording at sign-in.
+
+```sh
+playtest-deck-cli status
+playtest-deck-cli start demo
+playtest-deck-cli dictate          # Record note (toggle)
+playtest-deck-cli positive         # alias: love
+playtest-deck-cli screenshot       # alias: capture
+playtest-deck-cli draw | bookmark | bug
+playtest-deck-cli end              # alias: end-test
+playtest-deck-cli report
+playtest-deck-cli retry demo 2026-12-28-001 001
+playtest-deck-cli dictate --draft draft-001 --field comments --position 4
+```
+
+Aliases `start-<project>`, `capture`, `love` and `end-test` are preserved. `report` exports
+`REPORT.md` and `observations.jsonl` through the native local-command path without a browser, Node
+or HTTP token. The native `Review sessions` window reads legacy schema 1/2 sessions read-only, edits
+schema 3 text/media revisions, retries failed transcriptions and opens session folders.
+`LauncherGenerator` produces Linux wrappers, icons and `buttons.tsv` with absolute relocatable paths
+and separate executable/argument fields; regenerate after moving an installation and assign MiraBox
+**Run program** keys manually (the Bug button now invokes Report Bug, not the old spoken bug note).
+`ShortcutManager` reports unavailable/denied/conflicting bindings visibly and the CLI remains usable
+when Wayland denies global shortcuts.
 
 Run the probe with `--pattern` in a second process to display a deterministic changing target.
 Select a window/display, specify a rectangle in **source pixels**, start sharing and capture with
@@ -190,6 +233,8 @@ type-aligned pointers, system-before-local sorted includes, multiline call endin
 run `clang-tidy -p solution <native-source.cpp>` in the matching compiler environment. The build
 exports `compile_commands.json`. Dependency naming warnings are not project violations.
 
-The eventual background application will be a tray-resident `QApplication` in the user's logged-in
-desktop session, with one opt-in startup mechanism per installation. It will not be a machine-wide
-daemon and will not capture before sign-in. Startup and tray behaviour are later migration phases.
+The native product is a tray-resident `QApplication` in the user's logged-in desktop session, with
+one opt-in startup mechanism per installation. It is not a machine-wide daemon, does not capture or
+activate a microphone before an explicit user action, and keeps legacy Node/web code runnable until
+the final acceptance playtest and parity/retirement gate pass. Preserve probe timing measurements in
+the capture matrix as historical migration evidence, not as current platform qualification.

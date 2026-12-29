@@ -2,26 +2,41 @@
 
 ## Migration Scope
 
-- The Qt migration currently stops at Phase 1. Read `docs/migration-status.md` and
-  `docs/capture-matrix.md` before extending capture work.
-- Build beside the existing Node/web application in `native/`. Keep legacy commands runnable.
+- The Qt migration has advanced from Phase 1 to the continuation plan's product sections under an
+  explicit execution request and recorded Qt 6.8.3 Windows build/automated desktop capture evidence.
+  Read `docs/migration-status.md` and `docs/capture-matrix.md` before extending capture work;
+  pending manual physical checks and non-Windows hosts remain pending and must never be claimed as
+  passed.
+- Build beside the existing Node/web application in `native/`. Keep legacy commands runnable until
+  the parity/retirement gate passes.
 - Never open or recover real sessions from a probe or test. Use temporary output directories.
 - Preserve pre-existing changes and recordings. Do not install system components, change login
   settings, publish or commit without authorization.
 - The intended application is a tray-resident process in the logged-in graphical session, not a
-  machine-wide daemon. Phase 1 does not implement startup or the tray shell.
+  machine-wide daemon. Startup installation and retirement remain gated by the continuation plan.
 
 ## Native Layout
 
-- `native/core/` (`deck-core`) owns the frame buffer and frozen-frame data with Core/Gui only.
-- `native/testsupport/` (`deck-test-support`) owns the deterministic test pattern; it must build
-  with tests off while the probe exposes synthetic mode.
+- `native/core/` (`deck-core`) owns the frame buffer, frozen-frame data, session/command/observation
+  value types, `SessionController`, `TranscriptionQueue`, strokes and widget-independent rendering
+  with Core/Gui/Concurrent only; `native/storage/` adds `ProjectStore`, `SessionStore`,
+  `GitMetadataProvider`, `SessionReader` and `ReportExporter` to that target.
+- `native/ipc/` (`deck-ipc`) owns private local activation and the versioned bounded command
+  protocol plus `ShortcutManager`; `native/audio/` (`deck-audio`) owns `AudioRecorder` and
+  `WorkerAdapter`; `native/capture/` (`deck-capture`) owns `CaptureBackend`, `CaptureBoundary`,
+  `CaptureService` and `CaptureStream`.
 - `native/platform/windows/` (`deck-platform-windows`) owns Windows Graphics Capture and builds only
-  on Windows.
-- `native/capture/` (`deck-capture`) owns the capture stream and privately links test support until
-  Phase 3 removes synthetic mode.
-- `native/probe/` (`playtest-deck-probe`) owns the Phase 1 probe executable.
-- `native/tests/` (`capture-tests`) owns Qt Test capture tests and CTest registrations.
+  on Windows; `native/testsupport/` (`deck-test-support`) owns the deterministic test pattern,
+  `FakeCaptureBackend` and `fakeworker.py`.
+- `native/ui/` (`deck-ui`) owns `MainWindow`, `BugDialog`, `DrawingCanvas`, `ImageEditorDialog`,
+  `CaptureSelector`, `CaptureSourcePicker`, `ReviewWindow`, `DiagnosticsDialog` and
+  `TrayController`; `native/cli/` (`deck-cli`) owns `CommandLine`, `CommandRouter`,
+  `LauncherGenerator`, `playtest-deck-cli` and the Windows no-console launcher entry point in
+  `native/launcher/`.
+- `native/app/` owns the product entry point `playtest-deck`, `StartupManager` (`deck-startup`);
+  `native/deploy/` owns staging targets/scripts; `native/probe/` owns the optional Phase 1
+  development probe (`-DDECK_BUILD_DEV_PROBE=OFF` excludes it and test support from shipping
+  targets); `native/tests/` owns the Qt Test executables and CTest registrations.
 - `native/CMakeLists.txt` only orchestrates ordered `add_subdirectory()` calls; keep explicit
   per-target sources, include paths and dependencies, without source globbing or Widgets in core
   logic.
@@ -63,3 +78,6 @@ Capture must reject invalid bounds, unknown geometry and lost sources without wi
 Crop in source pixels before writing any file. Keep the stream bounded, show sharing state, and
 release authorization explicitly. No continuous video files, microphone activation or session
 rewrites belong in the Phase 1 probe.
+
+When implementation work is finished, run the `principle-self-evaluation` skill and record its
+factual report on the skills used; do not modify skill files without approval.

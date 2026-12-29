@@ -36,8 +36,15 @@ evidence, Linux, consent/revocation and game checks remain outstanding, so G1 is
 tray/session product or later phase is implemented. A 2026-12-29 gate re-check on the Bazzite KDE
 host found Qt 6.11.2 runtime only and no `qt6-qtmultimedia-devel` package. The new Fedora 41
 `.devcontainer/` provides Qt 6.8.3; its configure/build, CTest and offscreen synthetic smoke pass
-(recorded in `docs/migration-status.md`). Desktop capture, portal, consent/revocation and game
-checks remain outstanding, so section 1 and sections 2-10 remain blocked.
+(recorded in `docs/migration-status.md`). On 2026-12-29 continuation execution also installed a
+local Qt 6.8.3 MSVC 2022 kit with Multimedia and passed the Windows automated generated-target
+matrix (CTest, WGC window/display, hidden probe, covered/fullscreen, per-shot,
+close/resize/minimize); manual consent/revocation/indicator, exclusive-game, unplugged-display,
+mixed-DPI and restart checks and all Bazzite/Fedora desktop portal checks remain pending. G1 was
+advanced for this authorized execution with those pending rows recorded; no platform support is
+claimed for them. Sections 2-9 were then implemented with synthetic tests and staging/CI code while
+physical checks, G2/G3/G4 and legacy retirement remain explicitly pending; the legacy Node/web
+application stays runnable.
 
 ### 1. Finish Phase 1 Qualification Before Product Expansion
 
