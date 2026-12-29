@@ -137,7 +137,8 @@ For an interactive Wayland run, add
 `-e XDG_RUNTIME_DIR -e WAYLAND_DISPLAY -e DBUS_SESSION_BUS_ADDRESS -e QT_QPA_PLATFORM=wayland`,
 `-v "$XDG_RUNTIME_DIR:$XDG_RUNTIME_DIR"` and `--device /dev/dri`. The container supplies build and
 synthetic evidence, not desktop capture qualification; portal permissions and manual checks still
-run in the real graphical session.
+run in the real graphical session. VS Code's Dev Containers extension can open `.devcontainer/`; its
+`runArgs` disable SELinux label separation and keep the host user ID inside the container.
 
 The native code is split into explicit projects: `deck-core` (`native/core/`), `deck-test-support`
 (`native/testsupport/`), `deck-platform-windows` (`native/platform/windows/`, Windows only),

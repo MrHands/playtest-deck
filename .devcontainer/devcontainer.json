@@ -2,5 +2,6 @@
 	"name": "Playtest Deck native (Qt 6.8)",
 	"build": { "dockerfile": "Dockerfile" },
 	"remoteUser": "deck",
-	"updateRemoteUserUID": true
+	"updateRemoteUserUID": true,
+	"runArgs": ["--userns=keep-id", "--security-opt", "label=disable"]
 }
