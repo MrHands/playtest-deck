@@ -591,6 +591,34 @@ remain under `%TEMP%\kilo\qt68-evidence\`.
   pending, and the acceptance did not run on a truly interactive clean-account sign-in
   (alternate-credential logon fails WGC with E_OUTOFMEMORY).
 
+### MiraBox Hardware Check (2026-12-29)
+
+- Real MiraBox/StreamDock hardware was connected: StreamDock reported `Device is Connected` for
+  MBox-N4E serial `0300D0784008` (`VID_5548&PID_1008` HID interface; `VID_5548` in the StreamDock
+  device log).
+- Created a dedicated `Playtest Deck` StreamDock profile (single page; top-row keys `0,2` Start
+  `start demo`, `1,2` Talk `dictate`, `2,2` Shot `capture`, `3,2` End `end-test`, `4,2` Report
+  `report`) with labeled PNG icons, using the staged package's no-console
+  `playtest-deck-launcher.exe` and `openShowState=false`. The prior active `Pronz` profile was left
+  intact and restored as active after testing; the `Playtest Deck` profile remains installed.
+- Individual physical key checks confirmed Start (session active), Talk (recording with real speech
+  transcribed), Shot (image saved), repeated Shot and End (session complete). A stepwise retry hit
+  the 30 s maximum-duration auto-stop while verifying keys; the full run used `maxSeconds=300`.
+- Full physical sequence (Start → Talk → Shot → Shot → Talk → Shot → End) on a configured project
+  with a changing pattern target in a temporary config produced session `2026-12-29-001` status
+  `complete`, `pending=0`, `failures=0`:
+  - Entry `001` (observation): screenshots `screenshots/001-001.png` and `screenshots/001-002.png`
+    (both 962x586) plus `audio/001.wav` (562092 bytes) with real microphone transcript: "Hello, I am
+    talking now, I'm pressing the blue shot button, I'm reading a little bit, I'm pressing the blue
+    shot button again, I'm reading a little bit, I'm stopping...".
+  - Entry `002` (screenshot): `screenshots/002.png` (962x586).
+  - `REPORT.md` listed both entries with four links, all resolving; no cancelled media remained.
+    This matched the expected two committed entries (one voice note with two images and one separate
+    screenshot) with no cancelled shot or missing link.
+- User decision 2026-12-29: the user explicitly waived the Windows interactive clean-account sign-in
+  requirement. All Windows results recorded above are accepted on that basis; no clean-account login
+  screen interaction was performed. App/target processes were stopped after the run.
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture rows still pending: display unplug/reconnect and mixed-DPI/runtime scale
@@ -598,25 +626,24 @@ remain under `%TEMP%\kilo\qt68-evidence\`.
   recorded as a limitation. The Qt display comparison remains non-qualified. Wayland G2 is resolved
   against production capture; clean-account Bazzite G3/startup, runtime scale/mixed-display/unplug
   checks and Fedora desktop coverage remain pending.
-- Real audio physical-unplug/partial WAV retention and the physical MiraBox sequence remain pending
-  (software endpoint/USB disable while recording did not detach the active stream; no MiraBox device
-  present). Clean-account interactive sign-in package capture/acceptance remains pending because WGC
-  fails with E_OUTOFMEMORY in the alternate-credential logon session; Linux G3/startup and final
-  acceptance remain pending on Linux.
+- Real audio physical-unplug/partial WAV retention remains pending (software endpoint/USB disable
+  while recording did not detach the active stream). The physical MiraBox sequence passed as
+  recorded above. The Windows interactive clean-account sign-in requirement was waived by the user
+  on 2026-12-29; Linux G3/startup and final acceptance remain pending on Linux.
 - G4 startup: the legacy `Playtest Recorder` task is Disabled; clean-account native startup
   enable/disable, one-mechanism registry and hidden no-recording startup-command launch were
-  observed through Diagnostics. The literal interactive sign-in/no-microphone-at-sign-in event
-  remains pending. No startup value is enabled on the developer desktop.
-- Final acceptance: the developer-desktop dry run passed the five-entry flow and offline reopen, but
-  the required clean-account sign-in run, microphone-disconnect recovery and external capture
-  revocation remain pending. Legacy web/Node retirement has not started; `npm test` and legacy
-  recorder commands remain runnable.
+  observed through Diagnostics. The literal sign-in/no-microphone-at-sign-in observation is waived
+  for Windows by the user on 2026-12-29; Linux systemd/XDG startup checks remain pending. No startup
+  value is enabled on the developer desktop.
+- Final acceptance: the developer-desktop dry run passed the five-entry flow, offline reopen and the
+  physical MiraBox sequence. Microphone-disconnect recovery remains pending and external capture
+  revocation is unavailable on Windows 10 19045; Linux final acceptance remains pending. Legacy
+  web/Node retirement has not started; `npm test` and legacy recorder commands remain runnable.
 
 ## Next Concrete Task
 
-On Windows, use a truly interactive clean-account sign-in (not alternate credentials) for the
-remaining WGC capture/acceptance and literal sign-in/no-microphone check; complete display
-unplug/reconnect, mixed-DPI/runtime scale, physical microphone-unplug partial WAV retention and the
-physical MiraBox sequence. On Linux, complete clean-account G3, startup and final acceptance. Do not
-claim pending rows from synthetic/headless, alternate-credential or developer-desktop evidence, and
-do not remove legacy code until those gates pass.
+On Windows, complete the remaining physical observations: display unplug/reconnect, mixed-DPI/
+runtime scale changes and microphone-unplug partial WAV retention (no clean-account sign-in is
+required per the user's 2026-12-29 decision). On Linux, complete clean-account G3, startup and final
+acceptance. Do not claim pending rows from synthetic/headless or alternate-credential evidence, and
+do not remove legacy code until the parity, regression and final acceptance gates pass.

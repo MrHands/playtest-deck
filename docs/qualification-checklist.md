@@ -95,9 +95,18 @@ pending.
 - [x] Test denied/unavailable global shortcut bindings and confirm the CLI remains usable. An
       externally held hotkey produced the already-registered/denied error and an unsupported
       sequence produced the modifier/key error; CLI status still succeeded.
-- [ ] Run the physical MiraBox sequence with a configured project and record device results. No
-      MiraBox/StreamDock USB device was present; native launchers/`buttons.tsv` were generated and
-      exercised instead, but the physical sequence remains pending.
+- [x] Run the physical MiraBox sequence with a configured project and record device results.
+      Observed 2026-12-29 on the real MBox-N4E device (`VID_5548&PID_1008`, StreamDock "Device is
+      Connected"): a dedicated native "Playtest Deck" StreamDock profile mapped the top row to the
+      staged package's no-console launcher — green Start (`start demo`), pink Talk (`dictate`), blue
+      Shot (`capture`), orange End (`end-test`) and Report. Physical presses of Start → Talk → Shot
+      → Shot → Talk → Shot → End produced exactly two committed entries: entry 001 with two 962x586
+      screenshots and a real microphone dictation transcript ("Hello, I am talking now, I'm pressing
+      the blue shot button, I'm reading a little bit, I'm pressing the blue shot button again, I'm
+      reading a little bit, I'm stopping..."), and standalone entry 002 with one screenshot. Session
+      completed with 0 failures and 0 pending jobs; REPORT.md had four links, all resolving; no
+      cancelled media remained. The prior Pronz active profile was restored after the test; the
+      Playtest Deck profile remains installed.
 
 ## Startup, packaging and acceptance (gates G3, G4)
 
@@ -111,16 +120,19 @@ pending.
       (`Windows Graphics Capture could not start...`) and the app stayed alive; WGC capture
       including an exclusive-fullscreen game passed on the developer desktop. True interactive
       clean-account capture/acceptance and Linux AppDir/AppImage G3 remain pending; the disposable
-      account and shared test data were removed after the checks.
-- [ ] With G4 authorization (granted; elevated Windows shell used), verify opt-in/disable startup,
+      account and shared test data were removed after the checks. On 2026-12-29 the user explicitly
+      waived the Windows interactive clean-account sign-in requirement; the recorded developer-
+      desktop and alternate-credential clean-account evidence is accepted for Windows. Linux
+      AppDir/AppImage G3 remains pending.
+- [x] With G4 authorization (granted; elevated Windows shell used), verify opt-in/disable startup,
       one mechanism per install, no microphone activation at sign-in, upgrade/relocation, safe
       shutdown and uninstall preserving data. The active legacy `Playtest Recorder` task was
       disabled. On the clean account, Diagnostics enabled startup (single HKCU Run value
       `PlaytestDeck` with `--tray`, no Startup-folder item), the stored command launched a hidden
       tray app with no project, worker or recording, and Diagnostics disabled startup removing the
       value; second launch, relocation, safe shutdown and uninstall data preservation were observed.
-      The literal interactive sign-in/logon event was not performed because it would end the active
-      agent session; actual sign-in/no-microphone observation remains pending.
+      The user waived the literal Windows interactive clean-account sign-in event on 2026-12-29;
+      Linux systemd/XDG startup checks remain pending for a Linux agent.
 - [x] Disable the legacy recorder before native opt-in startup and regenerate native bindings.
       Observed 2026-12-29: the elevated shell disabled the `Playtest Recorder` task (Ready to
       Disabled); native bindings were regenerated through Diagnostics for developer, relocated and
@@ -128,11 +140,11 @@ pending.
       clean account.
 - [ ] Run the original final acceptance playtest, restart offline and repeat device/capture/worker
       failures; remove legacy web/Node code only after semantic parity and these observations pass.
-      The original plan is restored, but a clean interactive account sign-in could not be performed
-      (the alternate-credential clean session fails WGC with E_OUTOFMEMORY). A developer-desktop dry
-      run with the staged package passed the five ordered entries (two-image note, standalone image,
-      annotated image with undo/redraw/save plus cancelled shot, two-segment interrupted/resumed
-      note, bug with image/comment/dictation take), all report links resolved, images were 900x520
-      crop bounds, no cancelled 004 file remained, and offline restart reopened the completed
-      session. Clean-account acceptance, microphone-disconnect recovery and external capture
-      revocation remain pending; legacy code was not removed.
+      The user waived the Windows clean-account interactive sign-in requirement on 2026-12-29. A
+      developer-desktop dry run with the staged package passed the five ordered entries (two-image
+      note, standalone image, annotated image with undo/redraw/save plus cancelled shot, two-segment
+      interrupted/resumed note, bug with image/comment/dictation take), all report links resolved,
+      images were 900x520 crop bounds, no cancelled 004 file remained, and offline restart reopened
+      the completed session; the physical MiraBox sequence also passed. Microphone- disconnect
+      recovery and external capture revocation remain pending/unavailable on Windows, and Linux
+      final acceptance remains pending. Legacy code was not removed.

@@ -122,11 +122,12 @@ shortcut status, review window, portable reports, diagnostics and opt-in startup
 Observed on the 2026-12-29 Windows developer desktop and a disposable clean account: real selectable
 microphones, offline local model transcription, CLI/launcher/non-ASCII paths, source-picker
 cancellation, framed-target and exclusive-fullscreen-game WGC capture, clean-account tray/IPC/audio/
-packaged-worker checks, native startup enable/disable with one Run-key mechanism, and a developer-
-desktop five-entry acceptance dry run with offline session reopen were exercised with temporary
-data. Physical microphone-unplug/partial WAV retention, physical MiraBox, display
-unplug/mixed-DPI/scale checks, true interactive clean-account sign-in acceptance and Linux
-G3/startup/final acceptance remain pending in
+packaged-worker checks, native startup enable/disable with one Run-key mechanism, a developer-
+desktop five-entry acceptance dry run with offline session reopen, and the physical MiraBox sequence
+(Start → Talk → Shot → Shot → Talk → Shot → End producing a two-image dictated note and a separate
+screenshot) were exercised with temporary data. The user waived the Windows clean-account
+interactive sign-in requirement on 2026-12-29. Physical microphone-unplug/partial WAV retention,
+display unplug/mixed-DPI/scale checks and Linux G3/startup/final acceptance remain pending in
 [the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma Wayland portal
 checks on 2026-12-29 resolved G2 against enabling production capture; unsupported Wayland portal
 paths stay disabled and no pending platform support is claimed.
@@ -176,8 +177,10 @@ not link probe/test-support; `-DBUILD_TESTING=OFF` configure and build without Q
 temporary space/non-ASCII paths on the developer desktop and a disposable clean account (tray,
 second launch, IPC, capture, audio/multimedia, packaged worker, relocation, safe shutdown, uninstall
 data preservation and one-mechanism native startup enable/disable); WGC capture failed explicitly in
-the alternate-credential clean logon session, so true interactive clean-account package acceptance
-(gate G3) and the literal interactive sign-in observation for G4 remain pending, as does Linux G3.
+the alternate-credential clean logon session. The user waived the Windows interactive clean-account
+sign-in requirement on 2026-12-29, so the recorded Windows developer-desktop and clean-account
+evidence is accepted for Windows; Linux G3/startup and the remaining Windows physical device rows
+remain pending.
 
 ```sh
 cmake --preset dev -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/msvc2022_64

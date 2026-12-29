@@ -24,17 +24,19 @@ microphone dictation with packaged-worker transcription, launcher generation, sa
 native startup enable/disable with one Run-key mechanism, then was removed. The developer desktop
 captured a real exclusive-fullscreen Unity game (3840x2160) and passed the five-entry acceptance dry
 run with annotated image, cancelled draw, two-segment resumed note, bug comment/dictation, 13
-resolving report links, 900x520 crop bounds and offline session reopen. Clean-account startup checks
+resolving report links, 900x520 crop bounds and offline session reopen. The physical MiraBox
+sequence on a real MBox-N4E device passed on 2026-12-29 using a dedicated Playtest Deck StreamDock
+profile: Start → Talk → Shot → Shot → Talk → Shot → End produced two committed entries (a dictated
+note with two 962x586 screenshots and a standalone screenshot), 0 failures/pending and four
+resolving report links; the prior Pronz active profile was restored. Clean-account startup checks
 and WGC error handling found and fixed eager Qt screen-capture initialization, console subsystem
 startup and `std::bad_alloc` capture abort handling; a `QMediaDevices` device-loss monitor was
-added. WGC still fails explicitly with E_OUTOFMEMORY in the alternate-credential clean logon
-session, so the required interactive clean-account sign-in capture/acceptance and literal sign-in/
-no-microphone observation remain pending. Remaining work is the Windows display unplug/reconnect and
-mixed-DPI/runtime scale rows, physical microphone-unplug partial WAV retention, the physical MiraBox
-sequence, a true interactive clean-account sign-in acceptance (plus microphone-disconnect and
-external capture-revocation recovery), and Linux clean-account G3/startup/final acceptance; external
-revocation is unavailable on Windows 10 19045 and is recorded as a limitation. Legacy retirement
-stays gated.
+added. The user explicitly waived the Windows interactive clean-account sign-in requirement on
+2026-12-29; no clean login-screen interaction was performed. Remaining work is the Windows display
+unplug/reconnect and mixed-DPI/runtime scale rows, physical microphone-unplug partial WAV retention
+and microphone-disconnect recovery, the Linux clean-account G3/startup/final acceptance, and the
+legacy retirement gate; external revocation is unavailable on Windows 10 19045 and is recorded as a
+limitation. Legacy retirement stays gated.
 
 ### 1. Finish Remaining Windows Manual Capture Qualification
 
@@ -55,7 +57,7 @@ limitation; unavailable rows remain explicitly pending; the Qt display compariso
 non-qualified; Wayland G2 remains resolved against production capture with the prototype/fakes
 retained.
 
-### 2. Validate Remaining Real Audio, MiraBox And Physical Inputs
+### 2. Validate Remaining Physical Audio Inputs
 
 1. Validate physical microphone-unplug device loss and partial WAV retention through `AudioRecorder`
    on each available platform (physical unplug or authorized removal that detaches the active
@@ -64,12 +66,10 @@ retained.
    rejection are already recorded with Windows devices Arctis 7X+ and Logi C270; elevated software
    endpoint/USB disable while recording did not detach the active stream from Qt's list and a
    `QMediaDevices::audioInputsChanged` monitor was added, but physical unplug remains pending.
-2. Run the physical MiraBox sequence (start-game, dictate, capture twice, dictate again, capture,
-   end-test) with a configured project and record device results; mark unavailable hardware pending.
    Offline local model/worker segmentation and timeout/cancel/retry/failed-take retention,
-   CLI/launchers/request-id/focus/non-ASCII paths, denied/unavailable shortcuts and clean-account
-   packaged-worker dictation are already recorded; native wrappers and `buttons.tsv` were exercised
-   without physical MiraBox hardware.
+   CLI/launchers/request-id/focus/non-ASCII paths, denied/unavailable shortcuts, clean-account
+   packaged-worker dictation and the physical MiraBox sequence (two committed entries: dictated note
+   with two images and a standalone screenshot) are already recorded.
 
 **Section check:** Remaining real-audio and physical-device observations are recorded or explicitly
 pending in `docs/qualification-checklist.md` and `docs/migration-status.md`; no device support is
@@ -84,8 +84,9 @@ inferred from protocol-only tests.
    exclusive-fullscreen game, relocation/shutdown/uninstall preservation, and alternate-credential
    clean-account tray/second-launch/IPC/multimedia/packaged-worker/real-dictation/launcher checks
    are recorded; WGC capture failed explicitly with E_OUTOFMEMORY in that alternate-credential logon
-   session, so true interactive clean-account WGC/acceptance and the Linux AppDir/AppImage check
-   remain pending.
+   session. The user explicitly waived the Windows interactive clean-account sign-in requirement on
+   2026-12-29, so the recorded Windows evidence is accepted; the Linux AppDir/AppImage check remains
+   pending.
 2. With G4 authorization, on clean or authorized accounts: disable the legacy `Playtest Recorder`
    scheduled task before enabling native opt-in startup (done via elevated shell; task is Disabled),
    verify opt-in/disable startup with one mechanism per install (Windows current-user Run key; Linux
@@ -94,8 +95,9 @@ inferred from protocol-only tests.
    user data, and regenerate native bindings. On the clean account Diagnostics wrote one HKCU Run
    `PlaytestDeck` value with `--tray`, the stored command launched a hidden tray process with no
    project/worker/recording, and Diagnostics removed it; second launch, relocation, safe shutdown
-   and uninstall data preservation are recorded, and native bindings were regenerated. The literal
-   interactive sign-in/logon event and Linux systemd/XDG startup checks remain pending.
+   and uninstall data preservation are recorded, and native bindings were regenerated. The user
+   waived the Windows interactive sign-in event on 2026-12-29; Linux systemd/XDG startup checks
+   remain pending.
 3. After semantic parity, regression coverage and the final acceptance playtest pass, remove `web/`,
    the Node HTTP/control/launcher implementation, token setup and obsolete service definitions from
    the release. First move required compatibility fixtures into native test ownership and update
@@ -115,9 +117,10 @@ only after the parity/retirement gate passes; exactly one startup mechanism exis
    separate bug) with no cancelled shot, leaked pixels/audio or missing links; restart offline,
    reopen the portable report, repeat device/capture/worker failures and record recovery. A
    developer-desktop dry run already passed the five-entry flow, links, crop bounds and offline
-   reopen with a changing pattern target; the required interactive clean-account sign-in run
-   (alternate-credential WGC fails with E_OUTOFMEMORY), microphone-disconnect recovery and external
-   capture-revocation check remain pending.
+   reopen with a changing pattern target, and the physical MiraBox sequence passed; the user waived
+   the Windows interactive clean-account sign-in requirement on 2026-12-29. Remaining recovery
+   checks are microphone-disconnect recovery and external capture revocation (unavailable on Windows
+   10 19045), plus Linux final acceptance.
 2. Update `docs/migration-status.md` with the actual phase, files, commands/results, unresolved
    gates and next task; update `README.md` for the final target/source map and verified release
    instructions. Current status and README record the 2026-12-29 observations and remaining gates;
@@ -151,16 +154,15 @@ after this handoff.
   installation, login-setting and explicit model-acquisition authorization through
   `docs/windows-handoff.md`. Elevated Windows access disabled the legacy `Playtest Recorder` task;
   clean-account Diagnostics enable/disable wrote and removed exactly one HKCU Run value and the
-  stored command launched a hidden tray app without recording or worker activity. The literal
-  interactive sign-in/logon event was not observed because it would end the agent session; it
-  remains pending for an authorized clean-account sign-in. Commits and publication remain separately
-  controlled.
+  stored command launched a hidden tray app without recording or worker activity. The user waived
+  the Windows interactive clean-account sign-in observation on 2026-12-29; Linux startup checks
+  remain pending. Commits and publication remain separately controlled.
 - **Real hardware and final acceptance blockers (sections 2 and 4):** Physical microphone-unplug
-  partial WAV retention, MiraBox hardware, interactive clean-account offline acceptance and
-  microphone-disconnect/external capture-revocation recovery must be available and observed;
-  otherwise record them as pending. The original `PLAYTEST-DECK-QT-MIGRATION.md` plan is restored,
-  and a developer-desktop dry run passed, but legacy retirement remains blocked until the clean-
-  account acceptance, parity and regression gates pass.
+  partial WAV retention and microphone-disconnect recovery must be available and observed; external
+  capture revocation is unavailable on Windows 10 19045 and is recorded as a limitation. The
+  original `PLAYTEST-DECK-QT-MIGRATION.md` plan is restored, the developer-desktop dry run and
+  physical MiraBox sequence passed, and Windows clean-account sign-in is waived by the user; legacy
+  retirement remains blocked until the Windows/Linux acceptance, parity and regression gates pass.
 
 ## Verification
 
@@ -182,9 +184,9 @@ packaging.
 
 Manual scenarios remaining (details in `docs/qualification-checklist.md`):
 
-| Manual scenario                                                       | Expected result                                                                                                                                      |
-| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows Qt 6.8.x remaining capture rows                               | Observed display-unplug/mixed-DPI/runtime-scale results recorded; external revocation limitation recorded; Qt display comparison stays non-qualified |
-| Physical microphone-unplug and MiraBox sequence                       | Retained partial WAV observed on available hardware; physical press sequence recorded or pending; no device support inferred from protocol tests     |
-| Clean-account interactive Windows/Linux package and G4 sign-in checks | One startup mechanism per install, literal sign-in/no microphone, relocation/shutdown/uninstall preserving data; G3/G4 recorded on clean accounts    |
-| Original final acceptance playtest, restart offline, repeat failures  | Five committed entries in press order; no cancelled shot, leaked pixels/audio or missing links; recovery documented; legacy retired only afterwards  |
+| Manual scenario                                                      | Expected result                                                                                                                                      |
+| -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows Qt 6.8.x remaining capture rows                              | Observed display-unplug/mixed-DPI/runtime-scale results recorded; external revocation limitation recorded; Qt display comparison stays non-qualified |
+| Physical microphone-unplug and disconnect recovery                   | Retained partial WAV observed on available hardware; microphone-loss recovery recorded or pending; no device support inferred from protocol tests    |
+| Clean-account Linux package, G4 startup and final acceptance         | Linux G3/G4 and final acceptance recorded on Bazzite; Windows clean-account sign-in waived by user 2026-12-29, Windows evidence accepted             |
+| Original final acceptance playtest, restart offline, repeat failures | Five committed entries in press order; no cancelled shot, leaked pixels/audio or missing links; recovery documented; legacy retired only afterwards  |
