@@ -123,8 +123,9 @@ Observed on the 2026-12-29 Windows developer desktop: real selectable microphone
 model transcription, CLI/launcher/non-ASCII paths, source-picker cancellation and framed-target WGC
 capture were exercised with temporary data; device-loss/partial WAV retention, physical MiraBox,
 manual capture rows, clean-account package/startup checks and the final acceptance playtest remain
-pending in [the qualification checklist](docs/qualification-checklist.md); unsupported Wayland
-portal paths stay disabled and no pending platform support is claimed.
+pending in [the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma
+Wayland portal checks on 2026-12-29 resolved G2 against enabling production capture; unsupported
+Wayland portal paths stay disabled and no pending platform support is claimed.
 
 Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
 Multimedia, Concurrent, Network and Test. On Windows run in an x64 MSVC 2022 developer terminal with
@@ -145,15 +146,15 @@ podman run --rm --userns=keep-id --security-opt label=disable -v "$PWD":/workspa
 
 For an interactive Wayland run, add
 `-e XDG_RUNTIME_DIR -e WAYLAND_DISPLAY -e DBUS_SESSION_BUS_ADDRESS -e QT_QPA_PLATFORM=wayland`,
-`-v "$XDG_RUNTIME_DIR:$XDG_RUNTIME_DIR"` and `--device /dev/dri`. The container supplies build and
-synthetic evidence, not desktop capture qualification; portal permissions and manual checks still
-run in the real graphical session. VS Code's Dev Containers extension can open `.devcontainer/`; on
-rootless Podman its root container user maps to the host user and `runArgs` disable SELinux label
-separation. The container installs Kilo Code, passes the host `kilo-code.new.*` settings and mounts
-the host global Kilo configuration (`~/.config/kilo` including its `skills` link, `~/.kilo`,
-`~/.opencode`) plus `~/.local/share/kilo` and `~/.local/state/kilo`, so global skills and Kilo
-sessions persist and are shared with the host. The workspace keeps its host path inside the
-container so session project paths match.
+`-v "$XDG_RUNTIME_DIR:$XDG_RUNTIME_DIR"` and `--device /dev/dri`. The container supplies build,
+synthetic and host-portal evidence, not clean-account or native-host qualification; portal
+permissions and manual checks still run in the real graphical session. VS Code's Dev Containers
+extension can open `.devcontainer/`; on rootless Podman its root container user maps to the host
+user and `runArgs` disable SELinux label separation. The container installs Kilo Code, passes the
+host `kilo-code.new.*` settings and mounts the host global Kilo configuration (`~/.config/kilo`
+including its `skills` link, `~/.kilo`, `~/.opencode`) plus `~/.local/share/kilo` and
+`~/.local/state/kilo`, so global skills and Kilo sessions persist and are shared with the host. The
+workspace keeps its host path inside the container so session project paths match.
 
 Native targets are split explicitly: `deck-core` (`native/core/` value types, `SessionController`,
 `TranscriptionQueue`, strokes and widget-independent rendering; plus `native/storage/`

@@ -4,7 +4,9 @@ CI runs synthetic/offscreen tests only. The following checks require a real desk
 hardware, user interaction or separate authorization and remain pending until observed and recorded
 in `docs/capture-matrix.md` or `docs/migration-status.md`. Never mark them passed from headless or
 fake-device output. The Windows-side execution procedure is in
-[docs/windows-handoff.md](windows-handoff.md); Linux/Wayland rows still require a Linux desktop.
+[docs/windows-handoff.md](windows-handoff.md). Wayland portal checks on the Bazzite host resolved G2
+against enabling production capture; clean-account Linux rows and runtime geometry checks remain
+pending.
 
 ## Capture evidence (Windows, Qt 6.8.x)
 
@@ -30,11 +32,30 @@ fake-device output. The Windows-side execution procedure is in
 
 ## Wayland / Bazzite / Fedora qualification (gate G2)
 
-- [ ] Record the Qt 6.8 portal's display-only selection, absent restore-token API and unknown native
-      frame age.
-- [ ] Decide and record a tested portal/PipeWire mode for source identity, source-pixel boundaries,
-      freshness, permission release and restoration before enabling production Wayland capture.
-- [ ] Verify PipeWire, portal, tray and IPC dependencies on a clean Bazzite account.
+- [x] Record the Qt 6.8 portal's display-only selection, absent restore-token API and unknown native
+      frame age. Observed 2026-12-29 on the Bazzite 45 KDE Plasma Wayland host from the Fedora 41
+      container with Qt 6.8.3: portal display-only selection (`types=1`, `multiple=false`,
+      `persist_mode=0`), `setScreen()` does not identify the display, `sourceTimeUs`/`sourceAgeUs`
+      were `-1`, and every per-shot/restart/process start prompted again with no restore token.
+      Selecting eDP-1/Screen 1 worked; selecting `Share virtual screen` failed with
+      `Failed to open pipewire remote file descriptor`.
+- [x] Decide and record a tested portal/PipeWire mode for source identity, source-pixel boundaries,
+      freshness, permission release and restoration before enabling production Wayland capture. G2
+      decision 2026-12-29: no tested Qt 6.8 portal mode qualifies; production Wayland capture
+      remains disabled and the restricted display-only prototype/fakes remain. Evidence is in
+      `docs/capture-matrix.md`.
+- [x] Observe persistent ten changing frames, known source-pixel corner/crop checks, per-shot
+      re-prompts, release/restart and scaling on the available Wayland desktop. Persistent ten
+      1920x1080 frames and three per-shot prompts passed corner/crop checks at 100%; a confirmed
+      125% capture (logical 1536x864 DPR 2, portal 1920x1080) passed too. Release/restart prompted
+      again and passed. This used a temporary `CaptureStream`/`FrameBuffer` harness, not the probe
+      UI or hidden-probe path.
+- [x] Observe portal cancellation and external stop-sharing. Cancelling the portal dialog produced
+      no frame and no `CaptureStream::failed` signal within 30 s; stopping KDE sharing after one
+      frame produced no `CaptureStream::failed` signal within timeout. Both are unqualified.
+- [ ] Verify runtime scale changes, mixed displays, display unplug/source loss and clean-account
+      PipeWire, portal, tray and IPC dependencies on Bazzite. Single-display host; clean Bazzite
+      account and runtime geometry/scale changes remain pending.
 
 ## Audio and transcription
 
@@ -77,19 +98,20 @@ fake-device output. The Windows-side execution procedure is in
       launch, IPC, WGC capture, audio/multimedia plugins, packaged worker resolution, relocation,
       safe shutdown and uninstall data preservation); clean-account Windows and Linux G3 checks
       remain pending.
-- [ ] With separate authorization (G4), verify opt-in/disable startup, one mechanism per install, no
-      microphone activation at sign-in, upgrade/relocation, safe shutdown and uninstall preserving
-      data. Second launch, relocation, safe shutdown and uninstall data preservation were observed;
-      native startup enable/disable and actual sign-in/no-microphone observation remain pending
-      because the legacy scheduled task could not be disabled (Access Denied) and no clean account
-      was accessible.
+- [ ] With G4 authorization (granted; an elevated Windows shell is available), verify opt-in/disable
+      startup, one mechanism per install, no microphone activation at sign-in, upgrade/relocation,
+      safe shutdown and uninstall preserving data. Second launch, relocation, safe shutdown and
+      uninstall data preservation were observed; native startup enable/disable and actual
+      sign-in/no-microphone observation remain pending because the legacy scheduled task could not
+      be disabled (Access Denied) and no clean account was accessible.
 - [ ] Disable the legacy recorder before native opt-in startup and regenerate native bindings. The
       legacy `Playtest Recorder` scheduled task remains active because `Disable-ScheduledTask`
-      returned Access Denied (0x80070005); native bindings were regenerated through Diagnostics for
-      the developer and relocated package paths, but the legacy disable step remains blocked.
+      returned Access Denied (0x80070005) as a standard user; native bindings were regenerated
+      through Diagnostics for the developer and relocated package paths, but the elevated legacy
+      disable step remains pending.
 - [ ] Run the original final acceptance playtest, restart offline and repeat device/capture/worker
       failures; remove legacy web/Node code only after semantic parity and these observations pass.
-      Not run: clean disposable account access was unavailable and `PLAYTEST-DECK-QT-MIGRATION.md`
-      is missing from this checkout/history; current-account capture, dictation, bug, retry and
-      report checks passed, but the five-entry press-order acceptance and clean offline recovery
-      remain pending and legacy code was not removed.
+      Not run: clean disposable account access was unavailable and
+      `plans/PLAYTEST-DECK-QT-MIGRATION.md` was absent during the handoff; the plan is now restored.
+      Current-account capture, dictation, bug, retry and report checks passed, but the clean-account
+      five-entry acceptance and offline recovery remain pending and legacy code was not removed.

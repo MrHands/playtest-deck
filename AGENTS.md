@@ -5,8 +5,9 @@
 - The Qt migration has advanced from Phase 1 to the continuation plan's product sections under an
   explicit execution request and recorded Qt 6.8.3 Windows build/automated desktop capture evidence.
   Read `docs/migration-status.md` and `docs/capture-matrix.md` before extending capture work;
-  pending manual physical checks and non-Windows hosts remain pending and must never be claimed as
-  passed.
+  pending manual physical checks, clean-account qualification and final acceptance remain pending
+  and must never be claimed as passed. Wayland production capture remains disabled by the recorded
+  G2 decision.
 - Build beside the existing Node/web application in `native/`. Keep legacy commands runnable until
   the parity/retirement gate passes.
 - Never open or recover real sessions from a probe or test. Use temporary output directories.
@@ -16,6 +17,13 @@
   settings, publish or commit without authorization.
 - The intended application is a tray-resident process in the logged-in graphical session, not a
   machine-wide daemon. Startup installation and retirement remain gated by the continuation plan.
+
+## Plans
+
+- `plans/` is the canonical location for project plans. The product and behaviour specification is
+  `plans/PLAYTEST-DECK-QT-MIGRATION.md`; the remaining work plan is
+  `plans/qt-migration-continuation-plan.md`. Keep new `<topic>-plan.md` files in `plans/` and update
+  relative links when a plan moves.
 
 ## Native Layout
 

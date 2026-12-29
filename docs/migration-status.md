@@ -7,7 +7,9 @@ offscreen synthetic checks pass in the Fedora 41 dev container, and a local Qt 6
 2022 kit now passes the Windows automated generated-target capture matrix (WGC window/display,
 hidden probe, covered/fullscreen, per-shot, source closure/resize/minimize). Manual OS indicator,
 consent/revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI and restart checks
-remain pending on Windows; Bazzite/Fedora desktop capture and portal checks remain pending. G1 was
+remain pending on Windows. The Bazzite host KDE Plasma Wayland portal was exercised from the dev
+container on 2026-12-29 and G2 was resolved as no qualifying Qt 6.8 production mode; production
+Wayland capture stays disabled. Clean-account Bazzite/Fedora qualification remains pending. G1 was
 advanced for the continuation implementation under the explicit execution request and the recorded
 Qt 6.8.3 Windows build/capture evidence; no support is claimed for pending physical checks or other
 hosts.
@@ -208,8 +210,9 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 - No physical capture support will be claimed from offscreen tests or source inspection.
 - Structural cleanup was committed in scoped commits. The continuation execution request and the
   recorded Qt 6.8.3 Windows build/automated desktop capture evidence advance G1 for implementation;
-  pending manual physical checks and non-Windows hosts remain explicitly pending, unsupported
-  capture paths stay disabled, and no support claim is inferred for them.
+  pending manual physical checks remain explicitly pending, unsupported capture paths stay disabled,
+  and no support claim is inferred for them. G2 is resolved against enabling production Wayland
+  capture; the restricted display-only prototype and fakes remain.
 
 ## Evidence-Supported Strategy And Outstanding Decisions
 
@@ -221,13 +224,16 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
   rejected. Real exclusive-fullscreen games, protected content, consent/revocation, unplugged
   displays, mixed DPI and OS sharing-indicator inspection remain manual checks.
 - Qt 6.8 Wayland exposes display selection through the portal, not preselected windows or restore
-  tokens. Keep that prototype restricted to one explicitly selected display. A direct portal adapter
-  would be needed for stricter source identity, window selection and restoration; do not implement
-  it or advance phases without the remaining platform evidence.
-- Qt 6.8.3 is now available only through the Fedora 41 dev container for synthetic and platform
-  launch checks. Bazzite KDE Wayland desktop capture, portal consent/revocation and ten-frame checks
-  remain pending; Windows has no Qt 6.8.x kit yet, and Fedora desktop coverage remains pending. None
-  of these are qualified by headless runs.
+  tokens. Bazzite KDE Plasma Wayland observations on 2026-12-29 confirmed persistent and per-shot
+  capture and scaling, but also unknown source age (`-1`), no explicit error on portal cancellation
+  or external stop-sharing, and no restoration token. G2 decision: no tested Qt 6.8 portal mode
+  satisfies source identity, freshness, cancellation/revocation errors and restoration; keep the
+  prototype restricted to one explicitly portal-selected display, keep production Wayland capture
+  disabled, and retain fakes. A direct portal adapter is needed before any broader capability.
+- Qt 6.8.3 is available in the Fedora 41 dev container and through the local Windows MSVC 2022 kit.
+  Bazzite portal checks were observed from the container on 2026-12-29; clean-account Bazzite/Fedora
+  packaging, startup and final acceptance remain pending. Windows automated generated-target checks
+  passed, while manual physical rows remain pending. None of these are qualified by headless runs.
 
 ## Continuation Implementation (2026-12-29)
 
@@ -466,13 +472,13 @@ recordings were opened or changed.
 ### Section 4: Final Acceptance And Handoff
 
 - Final acceptance playtest not run: a clean disposable account was unavailable (standard-user
-  session; the other local account was not accessible without credentials) and the referenced
-  `PLAYTEST-DECK-QT-MIGRATION.md` is absent from this checkout and reachable history. The handoff
-  requires asking for that plan if its detailed script is needed. Current-account checks (dictation
-  and offline transcription, framed WGC capture, source-picker cancel, bug save, retry, end/report
-  and package relocation) passed, but the five-entry press-order acceptance, annotated image,
-  interrupted/resumed note and clean offline restart/recovery were not observed; no acceptance pass
-  is claimed and legacy retirement stays blocked.
+  session; the other local account was not accessible without credentials). The referenced
+  `plans/PLAYTEST-DECK-QT-MIGRATION.md` was absent during the Windows handoff and was restored to
+  the repository root plans folder from the user-provided copy on 2026-12-29. Current-account checks
+  (dictation and offline transcription, framed WGC capture, source-picker cancel, bug save, retry,
+  end/report and package relocation) passed, but the five-entry press-order acceptance, annotated
+  image, interrupted/resumed note and clean offline restart/recovery were not observed; no
+  acceptance pass is claimed and legacy retirement stays blocked.
 - `README.md`, this status file and `docs/qualification-checklist.md` now record the observed
   developer-desktop results and the remaining gates. The continuation plan was trimmed to remaining
   work rather than deleted; the original migration reference is retained.
@@ -480,12 +486,53 @@ recordings were opened or changed.
   `cmake --build --preset dev`, `ctest --preset dev --output-on-failure` (10/10), clang-format
   19.1.5 `--dry-run --Werror` on the changed native files and `git diff --check` all passed.
 
+### Section 1: Bazzite KDE Plasma Wayland Portal Checks (2026-12-29)
+
+The host is Bazzite 45 running KDE Plasma Wayland; the container is Fedora 41 with Qt 6.8.3, FFmpeg
+media backend, and `pipewire-libs` 1.2.8. A temporary verification harness using the product
+`CaptureStream`/`FrameBuffer` path exercised the Qt 6.8.3 `QScreenCapture` ScreenCast portal path
+with a fullscreen changing pattern target and temporary output only. It did not use the probe UI or
+hidden-probe path.
+
+- Display selection: portal `types=1`, `multiple=false`, `persist_mode=0`; `setScreen()` did not
+  identify or choose the display. Selecting eDP-1/Screen 1 worked; selecting `Share virtual screen`
+  returned a 1920x1080 portal stream but `QScreenCapture` failed with
+  `Failed to open pipewire remote file descriptor` after the PipeWire open timeout.
+- Persistent capture: ten changing 1920x1080 frames passed corner and known 256x16 crop checks at
+  100% scaling. `commandToFrameMs` was 4878 ms for the first frame including portal consent and
+  4911-5213 ms for the remaining frames (18-50 ms frame intervals).
+- Per-shot, release and restart: three per-shot shots prompted three times and passed corner/crop
+  checks (`commandToFrameMs` 2449-3771 ms including human approval). Stop/restart prompted twice and
+  passed (first 8030 ms, restart 1456 ms). Every new process prompted again; no restore token
+  exists.
+- Scaling: at 100% the screen was 1920x1080 at DPR 1. At 125% the logical screen was 1536x864 at DPR
+  2 while portal frames remained 1920x1080; a confirmed eDP-1 capture passed corner/crop checks. An
+  earlier 125% attempt with an unconfirmed selection had a corner mismatch. Runtime scale change
+  during an active stream and mixed-display checks remain pending.
+- Cancellation and revocation: cancelling the portal dialog produced no frame and no
+  `CaptureStream::failed` signal within a 30 s timeout; the start remained pending. Stopping KDE
+  sharing externally after one frame produced no `CaptureStream::failed` signal within the timeout.
+  Neither path produced an explicit cancellation or source-loss error.
+- Freshness and source loss: `sourceTimeUs`/`sourceAgeUs` were `-1`; no source timestamps are
+  exposed. Display unplug and runtime geometry change were unavailable on this single-display host
+  and remain pending.
+- Container caveat: rootless container uid mapping made libdbus EXTERNAL authentication fail while
+  GDBus worked; a temporary test-only `LD_PRELOAD` getuid shim was used for Qt D-Bus inside the
+  container. The native host application does not need that workaround. Stderr also carried an
+  inherited X11 authorization warning; capture used Wayland/PipeWire.
+- G2 decision: no tested Qt 6.8 ScreenCast portal/PipeWire mode satisfies source identity,
+  source-pixel bounds under scaling, capture-native freshness, explicit cancellation/revocation
+  errors and permission release/restoration. Production Wayland capture remains disabled; retain the
+  restricted display-only prototype and fakes until a direct portal adapter or future Qt API is
+  tested. Full evidence is in `docs/capture-matrix.md`.
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture rows still pending: external sharing revocation, exclusive-fullscreen game,
   unplug/reconnect display, mixed-DPI/scale changes and explicit restart/re-prompt; the Qt display
-  comparison remains non-qualified. Bazzite/Fedora desktop capture and gate G2 remain pending on
-  Linux.
+  comparison remains non-qualified. Wayland portal checks were observed on 2026-12-29 and G2 is
+  resolved against production Wayland capture; clean-account Bazzite G3/startup, runtime
+  scale/mixed-display/unplug checks and Fedora desktop coverage remain pending.
 - Real audio device-loss/partial WAV retention and the physical MiraBox sequence remain pending (no
   unplug/admin device disable, no MiraBox device). Offline model/worker, CLI/launcher/non-ASCII,
   request-id/focus/shortcut and developer-desktop package checks are recorded above; clean-account
@@ -499,9 +546,10 @@ recordings were opened or changed.
 
 ## Next Concrete Task
 
-On an authorized/clean Windows account (with permission to disable the legacy `Playtest Recorder`
-task) and physical MiraBox/microphone hardware: complete the remaining manual capture rows,
-device-loss WAV retention and startup G4 checks, then obtain `PLAYTEST-DECK-QT-MIGRATION.md` and run
-the clean-account five-entry final acceptance playtest with offline restart/recovery. On a Linux KDE
-Wayland desktop, complete G2/G3 and startup checks. Do not claim pending rows from
-synthetic/headless or developer-desktop tests, and do not remove legacy code until those gates pass.
+On Windows, run the elevated legacy-task disable, complete the remaining manual capture rows,
+device-loss WAV retention and G4 startup checks on a clean/authorized account, then run the
+clean-account five-entry final acceptance playtest with offline restart/recovery using the restored
+`plans/PLAYTEST-DECK-QT-MIGRATION.md`. On a Linux KDE Wayland desktop, complete clean-account G3 and
+startup checks and the final acceptance run; runtime scale/mixed-display/unplug observations remain
+pending. Do not claim pending rows from synthetic/headless or developer-desktop tests, and do not
+remove legacy code until those gates pass.

@@ -22,12 +22,16 @@ capture-border observation, source-picker cancel, framed-window WGC sizing fix, 
 (selection/levels/format/max-duration/pause-resume), offline local model/worker
 timeout/cancel/retry/retained audio, CLI/launcher/non-ASCII/request-id/focus/shortcut checks,
 Windows package staging on a developer desktop, second launch, relocation, safe shutdown and
-uninstall data preservation passed. Remaining work is physical/manual capture rows, device-loss WAV
-retention and MiraBox, clean-account G3/G4 startup (legacy recorder task disable blocked by Access
-Denied), Linux/Wayland G2/G3 and the final acceptance playtest (clean account unavailable; original
-migration plan file missing). Legacy retirement stays gated on that acceptance.
+uninstall data preservation passed. Bazzite KDE Plasma Wayland portal checks on 2026-12-29 resolved
+G2 against production capture: no tested Qt 6.8 portal mode satisfies source identity, freshness,
+explicit cancellation/revocation errors and restoration; the restricted display-only prototype and
+fakes remain. The original migration plan was restored as `plans/PLAYTEST-DECK-QT-MIGRATION.md`.
+Remaining work is Windows physical/manual capture rows, microphone device-loss WAV retention and
+MiraBox, clean-account G3/G4 startup (legacy recorder task disable needs elevated access),
+clean-account Linux package/startup and the final acceptance playtest. Legacy retirement stays gated
+on that acceptance.
 
-### 1. Finish Manual Capture Qualification And Resolve Wayland Gate G2
+### 1. Finish Remaining Windows Manual Capture Qualification
 
 1. On the Windows desktop, complete the pending user-assisted rows in `docs/capture-matrix.md`:
    revoke sharing externally with explicit source loss without widening, exercise an
@@ -37,19 +41,13 @@ migration plan file missing). Legacy retirement stays gated on that acceptance.
    fallback. The OS WGC border observation, ten-frame smoke, source-picker cancel with no saved
    image, close/minimize negative checks and framed-window content-size fix are already recorded; do
    not relabel those rows.
-2. On an available Bazzite/Fedora KDE Wayland desktop with Qt 6.8.x, execute the capture-matrix
-   procedure and record portal consent/cancellation, display selection, permission release or
-   revocation, source loss, scaling and restart observations. Resolve G2 in `docs/capture-matrix.md`
-   by deciding a tested portal/PipeWire mode covering source identity, source-pixel boundaries,
-   freshness, permission release and restoration before enabling broader production Wayland capture.
-   Keep the restricted display-only prototype and fakes until then.
-3. Record only observed results in `docs/capture-matrix.md`, `docs/qualification-checklist.md` and
+2. Record only observed results in `docs/capture-matrix.md`, `docs/qualification-checklist.md` and
    `docs/migration-status.md`; leave unavailable hosts and hardware explicitly pending. No platform
    support is claimed from synthetic or headless tests.
 
-**Section check:** Every available-desktop manual row has an observed result; unavailable rows
-remain explicitly pending; G2 is resolved with recorded evidence before any Wayland production
-capability is enabled.
+**Section check:** Every available Windows manual row has an observed result; unavailable rows
+remain explicitly pending; the Qt display comparison stays non-qualified; Wayland G2 remains
+resolved against production capture with the prototype/fakes retained.
 
 ### 2. Validate Remaining Real Audio, MiraBox And Physical Inputs
 
@@ -98,13 +96,12 @@ only after the parity/retirement gate passes; exactly one startup mechanism exis
 
 ### 4. Final Acceptance And Handoff
 
-1. Obtain the missing original
-   [PLAYTEST DECK QT MIGRATION PLAN FOR KILO CODE](PLAYTEST-DECK-QT-MIGRATION.md) and run its final
-   acceptance playtest on a clean disposable account with the staged package and configured project:
-   five committed entries in press order (two-image note, standalone image, annotated image,
-   interrupted/resumed note, separate bug) with no cancelled shot, leaked pixels/audio or missing
-   links; restart offline, reopen the portable report, repeat device/capture/worker failures and
-   record recovery.
+1. Run the final acceptance playtest in
+   [PLAYTEST DECK QT MIGRATION PLAN FOR KILO CODE](PLAYTEST-DECK-QT-MIGRATION.md) on a clean
+   disposable account with the staged package and configured project: five committed entries in
+   press order (two-image note, standalone image, annotated image, interrupted/resumed note,
+   separate bug) with no cancelled shot, leaked pixels/audio or missing links; restart offline,
+   reopen the portable report, repeat device/capture/worker failures and record recovery.
 2. Update `docs/migration-status.md` with the actual phase, files, commands/results, unresolved
    gates and next task; update `README.md` for the final target/source map and verified release
    instructions. Current status and README record the 2026-12-29 developer-desktop observations and
@@ -121,14 +118,10 @@ after this handoff.
 
 - **Physical capture qualification blocker (section 1):** The remaining user-assisted Windows checks
   (external revocation, exclusive-fullscreen game, display unplug/reconnect, mixed-DPI/scale changes
-  and explicit restart/re-prompt) and an available Bazzite/Fedora KDE Wayland desktop are required.
-  The recorded Qt 6.8.3 Windows generated-target and developer-desktop evidence covers only the
-  observed rows; do not treat it as those pending checks or infer support from CI.
-- **G2, before Wayland production capability (section 1, step 2):** Which tested portal/backend mode
-  satisfies source identity, source-pixel boundaries, freshness, permission release and restoration
-  requirements? The Qt 6.8 prototype proves none of the missing native-age/window/restore controls.
-  Record the decision and evidence in `docs/capture-matrix.md` before enabling it; keep synthetic
-  core tests and the restricted prototype/fakes until then.
+  and explicit restart/re-prompt) require a Windows desktop. The recorded Qt 6.8.3 Windows
+  generated-target and developer-desktop evidence covers only the observed rows; do not treat it as
+  those pending checks or infer support from CI. Wayland G2 was resolved on 2026-12-29 against
+  enabling production capture; see `docs/capture-matrix.md`.
 - **G3, before shipping a package (section 3, step 1):** Clean-account Windows validation and the
   Linux AppDir/AppImage experiment on Bazzite's graphical session must pass, including
   multimedia/portal/tray/IPC/worker dependencies, or another package format is required. Record the
@@ -138,14 +131,13 @@ after this handoff.
   installation, login-setting and explicit model-acquisition authorization through
   `docs/windows-handoff.md`; the small model was downloaded into a disposable cache and no login
   setting or system component was changed. On the developer desktop the legacy `Playtest Recorder`
-  task could not be disabled (Access Denied), blocking one-mechanism native startup verification; a
-  clean/authorized account able to disable it is required. Commits and publication remain separately
+  task could not be disabled (Access Denied); an elevated Windows shell is required to disable it
+  before verifying one-mechanism native startup. Commits and publication remain separately
   controlled.
 - **Real hardware and final acceptance blockers (sections 2 and 4):** Microphone device-loss
-  retention, MiraBox hardware, clean-account/offline acceptance and the missing
-  `PLAYTEST-DECK-QT-MIGRATION.md` plan reference must be available and observed; otherwise record
-  them as pending. Legacy retirement remains blocked until parity, regression coverage and the final
-  acceptance playtest pass.
+  retention, MiraBox hardware and clean-account/offline acceptance must be available and observed;
+  otherwise record them as pending. Legacy retirement remains blocked until parity, regression
+  coverage and the final acceptance playtest pass.
 
 ## Verification
 
@@ -167,10 +159,9 @@ packaging.
 
 Manual scenarios remaining (details in `docs/qualification-checklist.md`):
 
-| Manual scenario                                                      | Expected result                                                                                                                                                                     |
-| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows Qt 6.8.x remaining capture rows                              | Observed external-revocation/source-loss/exclusive-game/unplug/mixed-DPI/scale/restart results recorded; Qt display comparison stays non-qualified                                  |
-| Bazzite/Fedora KDE Wayland capture matrix and G2 decision            | Portal evidence recorded; supported mode decided before any production Wayland capability                                                                                           |
-| Device loss/partial WAV and physical MiraBox sequence                | Retained partial WAV observed on available hardware; physical press sequence recorded or pending; no device support inferred from protocol tests                                    |
-| Clean-account Windows/Linux package and G4 startup checks            | One startup mechanism per install, no microphone at sign-in, relocation/shutdown/uninstall preserving data; G3/G4 recorded on clean accounts                                        |
-| Original final acceptance playtest, restart offline, repeat failures | Missing original plan obtained; five committed entries in press order; no cancelled shot, leaked pixels/audio or missing links; recovery documented; legacy retired only afterwards |
+| Manual scenario                                                      | Expected result                                                                                                                                     |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Windows Qt 6.8.x remaining capture rows                              | Observed external-revocation/source-loss/exclusive-game/unplug/mixed-DPI/scale/restart results recorded; Qt display comparison stays non-qualified  |
+| Device loss/partial WAV and physical MiraBox sequence                | Retained partial WAV observed on available hardware; physical press sequence recorded or pending; no device support inferred from protocol tests    |
+| Clean-account Windows/Linux package and G4 startup checks            | One startup mechanism per install, no microphone at sign-in, relocation/shutdown/uninstall preserving data; G3/G4 recorded on clean accounts        |
+| Original final acceptance playtest, restart offline, repeat failures | Five committed entries in press order; no cancelled shot, leaked pixels/audio or missing links; recovery documented; legacy retired only afterwards |
