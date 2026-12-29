@@ -197,6 +197,20 @@ deployed separately. On Windows, building `playtest-deck` and `playtest-deck-pro
 offscreen platform plugin). The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON`
 allows explicitly unqualified development checks only.
 
+A Flatpak bundle can be built into the ignored `build/` folder:
+
+```sh
+native/deploy/build-flatpak.sh
+flatpak install --user build/PlaytestDeck-x86_64.flatpak
+flatpak run io.github.MrHands.PlaytestDeck
+flatpak run --command=playtest-deck-cli io.github.MrHands.PlaytestDeck status
+flatpak run --command=playtest-deck-worker io.github.MrHands.PlaytestDeck --download --model small
+```
+
+The Flatpak uses the `org.kde.Platform//6.8` runtime and bundles the worker Python wheels; model
+download remains an explicit action. The bundle was built and smoke-checked in the dev container;
+clean-account and Linux desktop qualification remains accepted known issue KI-3.
+
 The native CLI sends commands through the private current-user local endpoint; a second
 `playtest-deck` launch activates the live owner and exits without another writer. Use `--tray` for
 graphical-session tray launch; this flag does not install login startup. Startup is opt-in/disable

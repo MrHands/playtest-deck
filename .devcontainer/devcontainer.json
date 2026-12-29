@@ -4,7 +4,7 @@
 	"containerUser": "root",
 	"remoteUser": "root",
 	"updateRemoteUserUID": false,
-	"runArgs": ["--security-opt", "label=disable", "--device", "/dev/dri"],
+	"runArgs": ["--privileged", "--security-opt", "label=disable", "--device", "/dev/dri"],
 	"containerEnv": {
 		"XDG_RUNTIME_DIR": "${localEnv:XDG_RUNTIME_DIR}",
 		"WAYLAND_DISPLAY": "${localEnv:WAYLAND_DISPLAY}",

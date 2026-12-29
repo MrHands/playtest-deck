@@ -1,0 +1,3 @@
+#!/bin/sh
+set -eu
+exec /app/lib/playtest-deck/venv/bin/python /app/share/playtest-deck/worker.py "$@"

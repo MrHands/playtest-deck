@@ -109,6 +109,15 @@
 			}
 		},
 		{
+			"label": "Native: package Flatpak",
+			"type": "shell",
+			"command": "./native/deploy/build-flatpak.sh",
+			"group": {
+				"kind": "build"
+			},
+			"problemMatcher": []
+		},
+		{
 			"label": "Worker: create venv",
 			"type": "shell",
 			"command": "python3",

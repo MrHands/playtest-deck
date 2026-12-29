@@ -54,12 +54,15 @@ Status values:
   spaces and non-ASCII characters ran `AppRun --tray` offscreen with an isolated temporary
   home/config/data directory, and the staged CLI returned an accepted `status` response. This used
   the dev-container Qt installation, not bundled Qt. `linuxdeploy` was unavailable, so no AppImage
-  was produced, and clean-account portal/PipeWire/tray/IPC dependency checks were not run.
+  was produced. `native/deploy/build-flatpak.sh` now builds an `org.kde.Platform//6.8` Flatpak
+  bundle with the Qt 6.8.3 SDK, product, CLI, worker wrapper and bundled Python wheels into ignored
+  `build/`; the bundle installed and smoke-tested in the dev container but was not run on a clean
+  Linux account or used to verify portal/PipeWire/tray/IPC dependencies.
 - **Impact:** Linux packaging is not claimed supported. The staged AppDir may depend on host Qt and
   desktop libraries; AppImage packaging and clean-account dependency validation remain unverified.
-- **Verify on a clean Linux account:** produce the AppImage with `linuxdeploy`, launch on a clean
-  Bazzite/Fedora account, and verify multimedia, portal/PipeWire, tray and IPC dependencies before
-  treating a package as supported.
+- **Verify on a clean Linux account:** install the Flatpak bundle or produce the AppImage with
+  `linuxdeploy`, launch on a clean Bazzite/Fedora account, and verify multimedia, portal/PipeWire,
+  tray and IPC dependencies before treating a package as supported.
 
 ## KI-4: Linux opt-in startup (G4) is unverified
 

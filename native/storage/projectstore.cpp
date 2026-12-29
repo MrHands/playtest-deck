@@ -16,13 +16,25 @@ namespace deck
 	{
 		QString defaultPythonPath()
 		{
-			QString path = QStringLiteral("playtest/.venv");
+			QString relative = QStringLiteral("playtest/.venv");
 #ifdef Q_OS_WIN
-			path += QStringLiteral("/Scripts/python.exe");
+			relative += QStringLiteral("/Scripts/python.exe");
 #else
-			path += QStringLiteral("/bin/python");
+			relative += QStringLiteral("/bin/python");
 #endif
-			return QDir::current().absoluteFilePath(path);
+			const QString local = QDir::current().absoluteFilePath(relative);
+			if (QFileInfo::exists(local))
+			{
+				return local;
+			}
+			const QString packaged =
+				QDir(QCoreApplication::applicationDirPath())
+					.absoluteFilePath(QStringLiteral("../lib/playtest-deck/venv/bin/python"));
+			if (QFileInfo::exists(packaged))
+			{
+				return QDir::cleanPath(packaged);
+			}
+			return local;
 		}
 
 		bool readInteger(
