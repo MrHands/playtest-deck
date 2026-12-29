@@ -147,7 +147,9 @@ synthetic evidence, not desktop capture qualification; portal permissions and ma
 run in the real graphical session. VS Code's Dev Containers extension can open `.devcontainer/`; on
 rootless Podman its root container user maps to the host user and `runArgs` disable SELinux label
 separation. The container installs Kilo Code, passes the host `kilo-code.new.*` settings and mounts
-the host `~/.config/kilo` directory and `~/.local/share/kilo/auth.json`.
+the host global Kilo configuration (`~/.config/kilo`, `~/.kilo`, `~/.opencode`) plus
+`~/.local/share/kilo` and `~/.local/state/kilo`, so Kilo sessions persist and are shared with the
+host. The workspace keeps its host path inside the container so session project paths match.
 
 Native targets are split explicitly: `deck-core` (`native/core/` value types, `SessionController`,
 `TranscriptionQueue`, strokes and widget-independent rendering; plus `native/storage/`

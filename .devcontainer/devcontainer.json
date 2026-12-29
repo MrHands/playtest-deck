@@ -5,9 +5,14 @@
 	"remoteUser": "root",
 	"updateRemoteUserUID": false,
 	"runArgs": ["--security-opt", "label=disable"],
+	"workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+	"workspaceFolder": "${localWorkspaceFolder}",
 	"mounts": [
 		"source=${localEnv:HOME}/.config/kilo,target=/root/.config/kilo,type=bind",
-		"source=${localEnv:HOME}/.local/share/kilo/auth.json,target=/root/.local/share/kilo/auth.json,type=bind"
+		"source=${localEnv:HOME}/.kilo,target=/root/.kilo,type=bind",
+		"source=${localEnv:HOME}/.opencode,target=/root/.opencode,type=bind",
+		"source=${localEnv:HOME}/.local/share/kilo,target=/root/.local/share/kilo,type=bind",
+		"source=${localEnv:HOME}/.local/state/kilo,target=/root/.local/state/kilo,type=bind"
 	],
 	"customizations": {
 		"vscode": {
