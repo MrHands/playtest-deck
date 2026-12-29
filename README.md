@@ -4,7 +4,7 @@ Record a thought while playing, capture the exact frame that illustrates it, and
 with a Markdown report. Use the local web deck, a MiraBox, or both. The recorder runs in your
 logged-in desktop session on Linux or Windows. No Deck Redirect, Docker or Node packages required. A
 native C++/Qt 6.8.x tray and CLI product is also built from `native/`; the legacy Node/web
-application documented below remains runnable during the migration/retirement gate.
+application documented below remains runnable, with retirement deferred (KI-10).
 
 ![Playtest Deck during a sample session](preview.png)
 
@@ -127,10 +127,11 @@ desktop five-entry acceptance dry run with offline session reopen, and the physi
 (Start → Talk → Shot → Shot → Talk → Shot → End producing a two-image dictated note and a separate
 screenshot) were exercised with temporary data. The user waived the Windows clean-account
 interactive sign-in requirement on 2026-12-29. Physical microphone-unplug/partial WAV retention,
-display unplug/mixed-DPI/scale checks and Linux G3/startup/final acceptance remain pending in
-[the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma Wayland portal
-checks on 2026-12-29 resolved G2 against enabling production capture; unsupported Wayland portal
-paths stay disabled and no pending platform support is claimed.
+display unplug/mixed-DPI/scale, clean-account Linux packaging/startup and Linux final acceptance are
+accepted known issues recorded in [KNOWN-ISSUES.md](KNOWN-ISSUES.md); they are not passes and are
+also listed in [the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma
+Wayland portal checks on 2026-12-29 resolved G2 against enabling production capture; unsupported
+Wayland portal paths stay disabled and no unverified platform support is claimed.
 
 Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
 Multimedia, Concurrent, Network and Test. On Windows run in an x64 MSVC 2022 developer terminal with
@@ -180,7 +181,7 @@ data preservation and one-mechanism native startup enable/disable); WGC capture 
 the alternate-credential clean logon session. The user waived the Windows interactive clean-account
 sign-in requirement on 2026-12-29, so the recorded Windows developer-desktop and clean-account
 evidence is accepted for Windows; Linux G3/startup and the remaining Windows physical device rows
-remain pending.
+are accepted known issues recorded in [KNOWN-ISSUES.md](KNOWN-ISSUES.md).
 
 ```sh
 cmake --preset dev -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/msvc2022_64
@@ -227,7 +228,7 @@ an installation and assign MiraBox **Run program** keys manually (the Bug button
 Bug, not the old spoken bug note). The native app locates the retained `playtest/worker.py` from the
 current working directory, beside the executable, or from the packaged
 `../share/playtest-deck/worker.py` layout; set `PLAYTEST_WORKER` to override it. The packaged layout
-is staged only until gate G3 is verified on a clean account.
+is staged; Linux clean-account G3 verification is accepted known issue KI-3.
 
 `ShortcutManager` reports unavailable/denied/conflicting bindings visibly and the CLI remains usable
 when Wayland denies global shortcuts.
@@ -247,9 +248,9 @@ headless tests; they open a generated target, verify ten changing frames, corner
 crop, then print JSON and exit. Add `--per-shot` for the cold-start comparison. They do not prove
 physical consent, full-screen games or hardware behaviour. `--verify-wgc-display` and
 `--verify-qt-display` exercise the display containing the generated target, validating its known
-source-pixel location without saving the desktop. See [capture evidence](docs/capture-matrix.md) for
-precise limitations, pending platform checks and the manual procedure, and
-[migration status](docs/migration-status.md) for observed verification results.
+source-pixel location without saving the desktop. See [capture evidence](docs/capture-matrix.md) and
+[known issues](KNOWN-ISSUES.md) for precise limitations, unqualified rows and the manual procedure,
+and [migration status](docs/migration-status.md) for observed verification results.
 
 Native style is configured in `.clang-format` and `.clang-tidy`: Allman braces, tabs, `.hpp`,
 type-aligned pointers, system-before-local sorted includes, multiline call endings, and
@@ -259,6 +260,6 @@ exports `compile_commands.json`. Dependency naming warnings are not project viol
 
 The native product is a tray-resident `QApplication` in the user's logged-in desktop session, with
 one opt-in startup mechanism per installation. It is not a machine-wide daemon, does not capture or
-activate a microphone before an explicit user action, and keeps legacy Node/web code runnable until
-the final acceptance playtest and parity/retirement gate pass. Preserve probe timing measurements in
-the capture matrix as historical migration evidence, not as current platform qualification.
+activate a microphone before an explicit user action, and keeps legacy Node/web code runnable while
+retirement is deferred (KI-10). Preserve probe timing measurements in the capture matrix as
+historical migration evidence, not as current platform qualification.

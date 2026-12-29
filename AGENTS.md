@@ -2,28 +2,30 @@
 
 ## Migration Scope
 
-- The Qt migration has advanced from Phase 1 to the continuation plan's product sections under an
-  explicit execution request and recorded Qt 6.8.3 Windows build/automated desktop capture evidence.
-  Read `docs/migration-status.md` and `docs/capture-matrix.md` before extending capture work;
-  pending manual physical checks, clean-account qualification and final acceptance remain pending
-  and must never be claimed as passed. Wayland production capture remains disabled by the recorded
-  G2 decision.
-- Build beside the existing Node/web application in `native/`. Keep legacy commands runnable until
-  the parity/retirement gate passes.
+- The Qt migration product sections are implemented and the migration plans were retired on
+  2026-12-29 under explicit execution requests and recorded Qt 6.8.3 Windows build/automated desktop
+  capture evidence. Read `docs/migration-status.md`, `docs/capture-matrix.md` and `KNOWN-ISSUES.md`
+  before extending capture work; accepted known issues, clean-account qualification and final
+  acceptance gaps must never be claimed as passed. Wayland production capture remains disabled by
+  the recorded G2 decision.
+- Build beside the existing Node/web application in `native/`. Keep legacy commands runnable; legacy
+  retirement is deferred (KI-10) and needs a separately authorized plan.
 - Never open or recover real sessions from a probe or test. Use temporary output directories.
 - Never record user-specific home or profile paths in files, docs or test output; use environment
   variables such as `%USERPROFILE%`, `%LOCALAPPDATA%` or `%TEMP%` instead.
 - Preserve pre-existing changes and recordings. Do not install system components, change login
   settings, publish or commit without authorization.
 - The intended application is a tray-resident process in the logged-in graphical session, not a
-  machine-wide daemon. Startup installation and retirement remain gated by the continuation plan.
+  machine-wide daemon. Startup installation stays gated by the recorded authorization; retirement is
+  deferred (KI-10).
 
 ## Plans
 
-- `plans/` is the canonical location for project plans. The product and behaviour specification is
-  `plans/PLAYTEST-DECK-QT-MIGRATION.md`; the remaining work plan is
-  `plans/qt-migration-continuation-plan.md`. Keep new `<topic>-plan.md` files in `plans/` and update
-  relative links when a plan moves.
+- `plans/` is the canonical location for new project plans. The Qt migration plan and its
+  continuation plan were completed and retired; their history is in Git. Durable status, capture
+  evidence, qualification rows and accepted gaps live in `docs/migration-status.md`,
+  `docs/capture-matrix.md`, `docs/qualification-checklist.md` and `KNOWN-ISSUES.md`. Keep new
+  `<topic>-plan.md` files in `plans/` and update relative links when a plan moves.
 
 ## Native Layout
 

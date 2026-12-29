@@ -4,15 +4,16 @@
 
 Status: Phase 1 implementation and structural cleanup delivered. Qt 6.8.3 configure/build, CTest and
 offscreen synthetic checks pass in the Fedora 41 dev container, and a local Qt 6.8.3 Windows MSVC
-2022 kit now passes the Windows automated generated-target capture matrix (WGC window/display,
-hidden probe, covered/fullscreen, per-shot, source closure/resize/minimize). Manual OS indicator,
-consent/revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI and restart checks
-remain pending on Windows. The Bazzite host KDE Plasma Wayland portal was exercised from the dev
-container on 2026-12-29 and G2 was resolved as no qualifying Qt 6.8 production mode; production
-Wayland capture stays disabled. Clean-account Bazzite/Fedora qualification remains pending. G1 was
-advanced for the continuation implementation under the explicit execution request and the recorded
-Qt 6.8.3 Windows build/capture evidence; no support is claimed for pending physical checks or other
-hosts.
+2022 kit passes the Windows automated generated-target capture matrix (WGC window/display, hidden
+probe, covered/fullscreen, per-shot, source closure/resize/minimize). The OS WGC border,
+source-picker cancel and exclusive-fullscreen game checks were also observed. Windows external
+revocation is unavailable (KI-7) and display unplug/reconnect, mixed-DPI and runtime scale checks
+are accepted known issues (KI-1, KI-9). The Bazzite host KDE Plasma Wayland portal was exercised
+from the dev container on 2026-12-29 and G2 was resolved as no qualifying Qt 6.8 production mode;
+production Wayland capture stays disabled. Clean-account Bazzite/Fedora qualification is accepted as
+known issues (KI-3, KI-4, KI-5, KI-11). G1 advanced for the continuation implementation under the
+explicit execution request and the recorded Qt 6.8.3 Windows build/capture evidence; no support is
+claimed for accepted known issues or other hosts. See [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 ## Baseline
 
@@ -198,8 +199,8 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
   431 ms, warm 47-96 ms; per-shot 257-289 ms; display persistent warm 18-88 ms).
 - `npm test`: 12 passed, 0 failed, 0 skipped after the future-schema guard and its tests.
 - Manual OS consent/indicator, revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI
-  and restart checks remain pending; Wayland/Bazzite/Fedora desktop portal checks and physical
-  microphone/model checks remain pending. No support claim is made for those rows.
+  and restart checks were later observed in part; remaining gaps are accepted known issues (KI-1,
+  KI-2, KI-6, KI-7, KI-9, KI-11). No support claim is made for those rows.
 
 ## Decisions And Boundaries
 
@@ -210,9 +211,10 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 - No physical capture support will be claimed from offscreen tests or source inspection.
 - Structural cleanup was committed in scoped commits. The continuation execution request and the
   recorded Qt 6.8.3 Windows build/automated desktop capture evidence advance G1 for implementation;
-  pending manual physical checks remain explicitly pending, unsupported capture paths stay disabled,
-  and no support claim is inferred for them. G2 is resolved against enabling production Wayland
-  capture; the restricted display-only prototype and fakes remain.
+  remaining manual physical checks are recorded as accepted known issues in
+  [KNOWN-ISSUES.md](../KNOWN-ISSUES.md), unsupported capture paths stay disabled, and no support
+  claim is inferred for them. G2 is resolved against enabling production Wayland capture; the
+  restricted display-only prototype and fakes remain.
 
 ## Evidence-Supported Strategy And Outstanding Decisions
 
@@ -221,8 +223,8 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
   comparison does not. These are development measurements, not cross-platform SLAs.
 - Supported experimental Windows mode is a stable selected window or display on this tested desktop.
   Covered and Qt-fullscreen target checks pass; minimized and resized windows are deliberately
-  rejected. Real exclusive-fullscreen games, protected content, consent/revocation, unplugged
-  displays, mixed DPI and OS sharing-indicator inspection remain manual checks.
+  rejected. Exclusive-fullscreen game capture was later observed; protected content, external
+  revocation (KI-7), unplugged displays and mixed DPI (KI-1) are accepted known issues.
 - Qt 6.8 Wayland exposes display selection through the portal, not preselected windows or restore
   tokens. Bazzite KDE Plasma Wayland observations on 2026-12-29 confirmed persistent and per-shot
   capture and scaling, but also unknown source age (`-1`), no explicit error on portal cancellation
@@ -232,8 +234,9 @@ were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
   disabled, and retain fakes. A direct portal adapter is needed before any broader capability.
 - Qt 6.8.3 is available in the Fedora 41 dev container and through the local Windows MSVC 2022 kit.
   Bazzite portal checks were observed from the container on 2026-12-29; clean-account Bazzite/Fedora
-  packaging, startup and final acceptance remain pending. Windows automated generated-target checks
-  passed, while manual physical rows remain pending. None of these are qualified by headless runs.
+  packaging, startup and final acceptance are accepted known issues (KI-3, KI-4, KI-5, KI-11).
+  Windows automated generated-target checks passed; remaining physical rows are accepted known
+  issues (KI-1, KI-2, KI-7, KI-9). None of these are qualified by headless runs.
 
 ## Continuation Implementation (2026-12-29)
 
@@ -277,7 +280,7 @@ or startup state was removed or changed.
   `playtest/requirements.txt`; reproducible worker setup script; manual checklist
   `docs/qualification-checklist.md`. `-DDECK_BUILD_DEV_PROBE=OFF` omits probe/test support and a
   fresh `BUILD_TESTING=OFF` configuration does not require Qt Test. Legacy web/Node code and
-  historical service definitions remain in place pending the retirement gate.
+  historical service definitions remain in place; legacy retirement is deferred (KI-10).
 
 ### Verification Recorded
 
@@ -313,7 +316,8 @@ no manual desktop, hardware, clean-account or Wayland qualification row was mark
   then packaged `../share/playtest-deck/worker.py`, with the working-directory path as fallback.
   `DiagnosticsDialog` and the product entry point use the same resolution, and the Windows portable
   package readme now names the packaged worker location. The Linux AppDir copies the worker to the
-  matching packaged location; `linuxdeploy` and clean-account G3 validation remain pending.
+  matching packaged location; `linuxdeploy` and clean-account G3 validation are accepted known
+  issues (KI-3).
 - `cli-tests` now invokes the built `playtest-deck-cli` and generated Linux wrappers from another
   working directory whose installation, working and launcher paths contain spaces and non-ASCII
   characters. It checks explicit `--endpoint` routing, repeated `--request-id` returning `stale`
@@ -335,9 +339,9 @@ no manual desktop, hardware, clean-account or Wayland qualification row was mark
   accepted `status` response. This uses the dev-container Qt installation, not bundled Qt, produced
   no AppImage because `linuxdeploy` is unavailable, and does not qualify G3, portal/PipeWire/tray
   dependencies, physical capture, audio hardware, shortcuts, startup installation or MiraBox.
-- All manual rows in `docs/qualification-checklist.md` remain pending, including physical focus
-  observation, denied/unavailable global shortcuts on a desktop session, real microphone/model,
-  Windows manual capture rows, Wayland G2, clean-account G3/G4 and the final acceptance playtest.
+- No manual row was marked passed by this container work. Later handoff runs observed the focus,
+  shortcut, microphone/model and Windows capture rows; remaining gaps are recorded as accepted known
+  issues in [KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
 
 ## Windows Handoff Execution (2026-12-29)
 
@@ -373,9 +377,9 @@ the local Qt 6.8.3 MSVC 2022 kit. Logs were saved under `%TEMP%\kilo\qt68-eviden
   or minimized sources still fail with explicit errors and no widened image. A product capture of
   the framed pattern target then saved a valid 962x586 PNG. `--verify-wgc` continues to use its
   frameless target.
-- Pending physical rows: external sharing revocation, exclusive-fullscreen game, display unplug and
-  reconnect, mixed-DPI/runtime scale changes and explicit restart/re-prompt checks. Wayland/Bazzite
-  and Fedora desktop capture, portal consent and gate G2 remain pending on a Linux desktop.
+- Later observations covered the exclusive-fullscreen game, OS border/cancel and restart; remaining
+  gaps are accepted known issues: external revocation (KI-7), display changes/mixed DPI (KI-1),
+  Wayland portal limits (KI-6) and Fedora KDE coverage (KI-11).
 
 ### Section 2: Real Audio, Model, CLI, Launchers And Shortcuts
 
@@ -389,8 +393,9 @@ recordings were opened or changed.
   bounding box respected). A 2 s maximum-duration run auto-stopped at 2142 ms wall time with 1.98 s
   of audio. A 4 s run paused for 1 s produced 2.98 s of audio and reported pause/resume changes. An
   unavailable device was rejected with `Selected microphone is unavailable` and no file.
-- Device loss with partial WAV retention remains pending: the host is a standard-user session and no
-  physical microphone unplug or admin device disable was available.
+- Device loss with partial WAV retention was not observed here (later accepted known issue KI-2):
+  the host is a standard-user session and no physical microphone unplug or admin device disable was
+  available.
 - Local model and worker: a disposable Python 3.12 virtual environment installed
   `playtest/requirements.txt`, and the small Whisper model was explicitly downloaded to a disposable
   cache under the handoff's G4 authorization. With `HF_HUB_OFFLINE=1` and that cache, the retained
@@ -424,8 +429,9 @@ recordings were opened or changed.
 - `ShortcutManager` on the desktop: a valid sequence registered normally; an externally held
   `Ctrl+Alt+Shift+F12` returned the already-registered/denied error; an unsupported `Ctrl`/`F12`
   sequence returned the modifier/key error; CLI `status` remained accepted throughout.
-- Physical MiraBox sequence remains pending: no MiraBox/StreamDock HID/USB device was present in PnP
-  (the StreamDock software directory exists, but device support was not inferred from it).
+- Physical MiraBox sequence was not yet exercised: no MiraBox/StreamDock HID/USB device was present
+  in PnP (the StreamDock software directory exists, but device support was not inferred from it).
+  The physical sequence passed on 2026-12-29 as recorded below.
 
 ### Section 3: Packaging, Startup Precondition And Retirement Gate
 
@@ -453,9 +459,10 @@ recordings were opened or changed.
   session; `Diagnostics` resolved the relocated share worker and regenerated wrappers pointing at
   the relocated launcher. Deleting the package folder (uninstall equivalent) left the external
   config/session data intact and readable; no user recordings were touched.
-- Clean-account G3 remains pending: another local account exists but no credentials/session access
-  were available in this standard-user session, so the Windows package was only exercised on the
-  developer desktop. The Linux AppDir/AppImage G3 check remains pending for a Linux desktop agent.
+- Clean-account G3 was blocked in this standard-user session: another local account existed but no
+  credentials/session access were available, so the Windows package was only exercised on the
+  developer desktop. A disposable clean account was used in the later handoff continuation below.
+  The Linux AppDir/AppImage G3 check is an accepted known issue (KI-3).
 - Opt-in startup (G4): the pre-existing legacy `Playtest Recorder` scheduled task was active at
   logon (pointing at the old `deck-redirect` checkout with the legacy `npm run playtest:start`
   action). The handoff requires disabling the legacy recorder before enabling native opt-in startup
@@ -463,22 +470,24 @@ recordings were opened or changed.
   (0x80070005) as a standard user, so the native
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PlaytestDeck` value was not enabled and no
   login setting was changed; doing so would have created two startup mechanisms. Native startup
-  enable/disable, the one-mechanism sign-in check and no-microphone-at-sign-in observation remain
-  pending on a disposable/authorized account. Native bindings were regenerated through `Diagnostics`
-  for the developer and relocated package paths.
-- Legacy retirement has not started: semantic parity, the final acceptance playtest and the gate
-  remain incomplete; `web/`, the Node controls/launchers and the legacy recorder task are untouched.
+  enable/disable was later observed on a disposable clean account; the sign-in and
+  no-microphone-at-sign-in observations remain accepted known issues (KI-9). Native bindings were
+  regenerated through `Diagnostics` for the developer and relocated package paths.
+- Legacy retirement did not start and is deferred (KI-10): semantic parity, the final acceptance
+  playtest and the gate were not closed for removal; `web/`, the Node controls/launchers and the
+  legacy recorder task remain in place (the logon task is Disabled).
 
 ### Section 4: Final Acceptance And Handoff
 
 - Final acceptance playtest not run: a clean disposable account was unavailable (standard-user
-  session; the other local account was not accessible without credentials). The referenced
-  `plans/PLAYTEST-DECK-QT-MIGRATION.md` was absent during the Windows handoff and was restored to
-  the repository root plans folder from the user-provided copy on 2026-12-29. Current-account checks
-  (dictation and offline transcription, framed WGC capture, source-picker cancel, bug save, retry,
-  end/report and package relocation) passed, but the five-entry press-order acceptance, annotated
-  image, interrupted/resumed note and clean offline restart/recovery were not observed; no
-  acceptance pass is claimed and legacy retirement stays blocked.
+  session; the other local account was not accessible without credentials). The original migration
+  specification (since retired and removed; its history is in Git) was absent during the Windows
+  handoff and was restored to the repository from the user-provided copy on 2026-12-29 for the
+  acceptance dry run. Current-account checks (dictation and offline transcription, framed WGC
+  capture, source-picker cancel, bug save, retry, end/report and package relocation) passed, but the
+  five-entry press-order acceptance, annotated image, interrupted/resumed note and clean offline
+  restart/recovery were not observed; no acceptance pass is claimed and legacy retirement stays
+  blocked.
 - `README.md`, this status file and `docs/qualification-checklist.md` now record the observed
   developer-desktop results and the remaining gates. The continuation plan was trimmed to remaining
   work rather than deleted; the original migration reference is retained.
@@ -508,14 +517,14 @@ hidden-probe path.
 - Scaling: at 100% the screen was 1920x1080 at DPR 1. At 125% the logical screen was 1536x864 at DPR
   2 while portal frames remained 1920x1080; a confirmed eDP-1 capture passed corner/crop checks. An
   earlier 125% attempt with an unconfirmed selection had a corner mismatch. Runtime scale change
-  during an active stream and mixed-display checks remain pending.
+  during an active stream and mixed-display checks are accepted known issue KI-6.
 - Cancellation and revocation: cancelling the portal dialog produced no frame and no
   `CaptureStream::failed` signal within a 30 s timeout; the start remained pending. Stopping KDE
   sharing externally after one frame produced no `CaptureStream::failed` signal within the timeout.
   Neither path produced an explicit cancellation or source-loss error.
 - Freshness and source loss: `sourceTimeUs`/`sourceAgeUs` were `-1`; no source timestamps are
   exposed. Display unplug and runtime geometry change were unavailable on this single-display host
-  and remain pending.
+  and are accepted known issue KI-6.
 - Container caveat: rootless container uid mapping made libdbus EXTERNAL authentication fail while
   GDBus worked; a temporary test-only `LD_PRELOAD` getuid shim was used for Qt D-Bus inside the
   container. The native host application does not need that workaround. Stderr also carried an
@@ -569,27 +578,27 @@ remain under `%TEMP%\kilo\qt68-evidence\`.
   `-screen-fullscreen 1 -window-mode exclusive -screen-width 1920 -screen-height 1080` as a
   full-monitor WS_POPUP target; product saved-boundary WGC capture saved a 3840x2160 PNG showing the
   game menu with no probe/dialog pixels. Restart and offline reopen reused saved bounds without a
-  WGC prompt. Windows 10 19045 still exposed no taskbar revocation control (recorded limitation);
-  display unplug/reconnect and mixed-DPI/runtime scale checks remain pending on this single-display
-  host.
+  WGC prompt. Windows 10 19045 still exposed no taskbar revocation control (KI-7); display
+  unplug/reconnect and mixed-DPI/runtime scale checks are accepted known issues on the
+  single-display host (KI-1).
 - Device-loss check: elevated software disable of the selected audio endpoint or the C270 USB
   composite device during recording did not detach the active stream from the Qt input list (the
   C270 recording completed a full 60 s WAV; disabling USB while active returned Generic failure).
   Disabling the USB device while idle did remove it from Qt's list. Physical unplug/partial-WAV
-  retention is still not observed, so that checklist row remains pending.
-- Final acceptance dry run (developer desktop, staged package, restored original plan): used the
-  changing `--pattern` target with fixed crop bounds 900x520 inside the 962x586 framed window (the
-  exclusive-fullscreen game target was exercised separately). Entries committed in press order:
-  `001` note with two screenshots and audio, `002` standalone image, `003` annotated image
+  retention and disconnect recovery were not observed and are accepted known issues (KI-2).
+- Final acceptance dry run (developer desktop, staged package, then-restored acceptance script):
+  used the changing `--pattern` target with fixed crop bounds 900x520 inside the 962x586 framed
+  window (the exclusive-fullscreen game target was exercised separately). Entries committed in press
+  order: `001` note with two screenshots and audio, `002` standalone image, `003` annotated image
   (circle/undo/redraw/save; repeat draw cancelled and removed `004.png` and entry), `005`
   interrupted/resumed note with two saved audio segments (resume checkbox after Save Bug started a
   new segment), and `006` bug with marked image, strokes, comment and dictation-take audio. After
   `end`/`report`, `REPORT.md` had five entries and 13 links, all of which resolved; every PNG was
   900x520; no `004` file remained; pending/failures were 0. Offline restart with `HF_HUB_OFFLINE=1`
   reopened the completed session in Review with the five entries. Worker failure/retry with retained
-  audio was observed earlier; microphone-disconnect recovery and external capture revocation remain
-  pending, and the acceptance did not run on a truly interactive clean-account sign-in
-  (alternate-credential logon fails WGC with E_OUTOFMEMORY).
+  audio was observed earlier; microphone-disconnect recovery is KI-2, external capture revocation is
+  unavailable (KI-7), and the acceptance did not run on a truly interactive clean-account sign-in
+  (KI-9; alternate-credential logon fails WGC with E_OUTOFMEMORY).
 
 ### MiraBox Hardware Check (2026-12-29)
 
@@ -619,31 +628,37 @@ remain under `%TEMP%\kilo\qt68-evidence\`.
   requirement. All Windows results recorded above are accepted on that basis; no clean-account login
   screen interaction was performed. App/target processes were stopped after the run.
 
-## Remaining Gates And Pending Evidence
+## Known Issues And Deferred Work (2026-12-29)
 
-- Manual Windows capture rows still pending: display unplug/reconnect and mixed-DPI/runtime scale
-  changes; external sharing revocation is unavailable on Windows 10 19045 (no OS control) and is
-  recorded as a limitation. The Qt display comparison remains non-qualified. Wayland G2 is resolved
-  against production capture; clean-account Bazzite G3/startup, runtime scale/mixed-display/unplug
-  checks and Fedora desktop coverage remain pending.
-- Real audio physical-unplug/partial WAV retention remains pending (software endpoint/USB disable
-  while recording did not detach the active stream). The physical MiraBox sequence passed as
-  recorded above. The Windows interactive clean-account sign-in requirement was waived by the user
-  on 2026-12-29; Linux G3/startup and final acceptance remain pending on Linux.
-- G4 startup: the legacy `Playtest Recorder` task is Disabled; clean-account native startup
-  enable/disable, one-mechanism registry and hidden no-recording startup-command launch were
-  observed through Diagnostics. The literal sign-in/no-microphone-at-sign-in observation is waived
-  for Windows by the user on 2026-12-29; Linux systemd/XDG startup checks remain pending. No startup
-  value is enabled on the developer desktop.
-- Final acceptance: the developer-desktop dry run passed the five-entry flow, offline reopen and the
-  physical MiraBox sequence. Microphone-disconnect recovery remains pending and external capture
-  revocation is unavailable on Windows 10 19045; Linux final acceptance remains pending. Legacy
-  web/Node retirement has not started; `npm test` and legacy recorder commands remain runnable.
+On 2026-12-29 the user accepted the remaining migration blockers as known issues and retired the
+migration plans. Stable identifiers, evidence and verification steps are in
+[KNOWN-ISSUES.md](../KNOWN-ISSUES.md); the checklist and capture matrix reference the same IDs.
+
+- Windows capture: display unplug/reconnect, mixed-DPI and runtime scale are open (KI-1); external
+  sharing revocation is unavailable on Windows 10 19045 (KI-7); the Qt display comparison remains
+  non-qualified (KI-8); interactive clean-account capture/acceptance is waived by the user (KI-9).
+  Wayland G2 is resolved against production capture; portal cancel/revocation, freshness and runtime
+  geometry limits are KI-6, and Fedora KDE coverage is KI-11.
+- Linux packaging and startup: AppDir staging passed, but AppImage, clean-account dependency and G3
+  verification are open (KI-3); live systemd/XDG startup and the sign-in observation are open
+  (KI-4); Linux final acceptance is open (KI-5).
+- Audio: physical microphone unplug, partial WAV retention and disconnect recovery are open (KI-2).
+  The physical MiraBox sequence passed and is not a known issue.
+- G4 startup: the legacy `Playtest Recorder` task is Disabled; Windows clean-account startup
+  enable/disable and the one-mechanism registry were observed; the literal Windows sign-in event is
+  waived (KI-9), and Linux startup remains KI-4. No startup value is enabled on the developer
+  desktop.
+- Legacy retirement is deferred (KI-10): `web/`, the Node controls/launchers and legacy service
+  definitions remain runnable; no legacy code was removed.
+- The developer-desktop five-entry acceptance dry run, offline reopen and physical MiraBox sequence
+  passed. No row listed here is a support claim; each must be verified before the affected row is
+  marked passed.
 
 ## Next Concrete Task
 
-On Windows, complete the remaining physical observations: display unplug/reconnect, mixed-DPI/
-runtime scale changes and microphone-unplug partial WAV retention (no clean-account sign-in is
-required per the user's 2026-12-29 decision). On Linux, complete clean-account G3, startup and final
-acceptance. Do not claim pending rows from synthetic/headless or alternate-credential evidence, and
-do not remove legacy code until the parity, regression and final acceptance gates pass.
+No required migration work remains. Optional known-issue verification needs hardware or accounts not
+available to the responsible agents: a multi-display Windows host (KI-1), a physical microphone
+unplug (KI-2), a clean Linux account with `linuxdeploy` (KI-3/KI-4/KI-5), a Windows version with
+external sharing revocation (KI-7), and a Fedora KDE desktop (KI-11). Legacy retirement (KI-10)
+requires a separately authorized plan with parity, regression and acceptance evidence. Verification
+commands must continue to pass; do not claim known issues as passed.
