@@ -3,7 +3,8 @@
 CI runs synthetic/offscreen tests only. The following checks require a real desktop session,
 hardware, user interaction or separate authorization and remain pending until observed and recorded
 in `docs/capture-matrix.md` or `docs/migration-status.md`. Never mark them passed from headless or
-fake-device output.
+fake-device output. The Windows-side execution procedure is in
+[docs/windows-handoff.md](windows-handoff.md); Linux/Wayland rows still require a Linux desktop.
 
 ## Capture evidence (Windows, Qt 6.8.x)
 

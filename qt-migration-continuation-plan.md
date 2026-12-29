@@ -20,9 +20,13 @@ throughout.
 
 **Progress:** Sections 2-9 are implemented with synthetic/offscreen tests and staging/CI code. Qt
 6.8.3 Windows automated generated-target capture checks, 10/10 CTest targets and 12/12 legacy Node
-tests pass. Manual Windows capture rows, Bazzite/Fedora Wayland portal checks (G2), real
-microphone/model and MiraBox checks, clean-account packaging (G3), separately authorized
-installation checks (G4) and legacy retirement remain pending.
+tests pass. Gate check 2026-12-29 in the Fedora 41 container: no Windows desktop, clean account or
+physical hardware was available, so no remaining manual step could run; G2/G3 remain open, G4
+installation/startup/model-acquisition authorization was granted by the user, and the Windows
+execution handoff is [docs/windows-handoff.md](docs/windows-handoff.md). Manual Windows capture
+rows, Bazzite/Fedora Wayland portal checks (G2), real microphone/model and MiraBox checks,
+clean-account packaging (G3), installation checks (G4) and legacy retirement remain pending; legacy
+retirement stays gated on the final acceptance playtest.
 
 ### 1. Finish Manual Capture Qualification And Resolve Wayland Gate G2
 
