@@ -6,6 +6,8 @@
 #include <QtGlobal>
 #include <atomic>
 
+class WindowsCaptureWorker;
+
 class WindowsCapture : public QObject
 {
 	Q_OBJECT
@@ -23,8 +25,8 @@ signals:
 	void failed(const QString& message);
 
 private:
-	class Private;
-	Private* m_worker;
+	friend class WindowsCaptureWorker;
+	WindowsCaptureWorker* m_worker;
 	QThread m_thread;
 	std::atomic<quint64> m_generation{0};
 };

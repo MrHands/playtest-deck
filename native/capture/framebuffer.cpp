@@ -40,6 +40,11 @@ namespace deck
 		m_latest.reset();
 	}
 
+	quint64 FrameBuffer::sequence() const
+	{
+		return m_sequence;
+	}
+
 	std::optional<FrozenFrame>
 	FrameBuffer::freeze(QRect pixels, qint64 nowMs, qint64 maxAgeMs, QString& error) const
 	{
