@@ -333,6 +333,44 @@ no manual desktop, hardware, clean-account or Wayland qualification row was mark
   observation, denied/unavailable global shortcuts on a desktop session, real microphone/model,
   Windows manual capture rows, Wayland G2, clean-account G3/G4 and the final acceptance playtest.
 
+## Windows Handoff Execution (2026-12-29)
+
+The Windows handoff was executed on the Windows 10 build 19045 developer desktop with MSVC 19.38 and
+the local Qt 6.8.3 MSVC 2022 kit. Logs were saved under `%TEMP%\kilo\qt68-evidence\`.
+
+### Baseline And Section 1: Capture
+
+- Baseline: `npm install` (no lockfile change),
+  `cmake --preset dev -DCMAKE_PREFIX_PATH=C:/SDK/Qt/6.8.3/msvc2022_64`,
+  `cmake --build --preset dev`, `ctest --preset dev --output-on-failure` (10/10 passed), `npm test`
+  (12/12 passed) and `git diff --check` passed. `npm run lint` first flagged six committed files
+  only because the local `core.autocrlf=true` checkout had CRLF in the working tree; normalizing
+  those working files to LF left the index blobs unchanged and `npm run lint` passed. No baseline
+  test regression was found.
+- Re-ran `--verify-wgc`, `--verify-wgc --per-shot`, `--verify-wgc-display`,
+  `--verify-wgc-display --per-shot`, `--verify-wgc --covered`, `--verify-wgc --fullscreen-target`
+  and `--smoke-wgc`: each exited 0 with ten changing frames, corner/crop checks and
+  `hiddenProbe=true`. `--smoke-wgc --close-target`, `--resize-target` and `--minimize-target` each
+  exited 1 with an explicit loss/size error and no final image saved.
+- `--verify-qt-display` and `--verify-qt-display --per-shot` exited 1 on target-corner validation;
+  the Qt display comparison remains non-qualified and is never a WGC fallback.
+- Desktop screenshots sampled during a live `--smoke-wgc` run showed the bright yellow WGC capture
+  border around the generated target window; no consent dialog or taskbar sharing control appeared
+  on Windows 10 19045. The smoke metrics confirmed ten changing frames, hidden probe and PNG/JSON
+  round trip. The interactive probe controls were not exercised for this observation.
+- Through the real product, cancelling `Choose capture source` for a screenshot saved no image and
+  left zero observations. The CLI response returned accepted because capture requests are accepted
+  asynchronously; the session state and media directory confirmed the cancellation.
+- Fixed a framed-window WGC bug exposed by the `--pattern` target: `GraphicsCaptureItem.Size()`
+  reported outer bounds (982x596) while the first frame content size was 962x586. The worker now
+  adopts that initial content size once and rebuilds its frame pool; later size changes and released
+  or minimized sources still fail with explicit errors and no widened image. A product capture of
+  the framed pattern target then saved a valid 962x586 PNG. `--verify-wgc` continues to use its
+  frameless target.
+- Pending physical rows: external sharing revocation, exclusive-fullscreen game, display unplug and
+  reconnect, mixed-DPI/runtime scale changes and explicit restart/re-prompt checks. Wayland/Bazzite
+  and Fedora desktop capture, portal consent and gate G2 remain pending on a Linux desktop.
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks

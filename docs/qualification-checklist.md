@@ -8,13 +8,25 @@ fake-device output. The Windows-side execution procedure is in
 
 ## Capture evidence (Windows, Qt 6.8.x)
 
-- [ ] Observe the OS sharing indicator while WGC is active and count ten changing frames.
-- [ ] Cancel a capture request and verify no image is saved.
-- [ ] Revoke sharing externally and verify explicit source loss without widening.
+- [x] Observe the OS sharing indicator while WGC is active and count ten changing frames. Observed
+      2026-12-29 on Windows 10 19045: bright yellow WGC capture border around the generated target
+      during `--smoke-wgc`; ten changing frames, hidden probe and PNG/JSON round trip passed. No
+      consent dialog or taskbar sharing control; this used the generated target, not the interactive
+      probe controls.
+- [x] Cancel a capture request and verify no image is saved. Cancelled the real product
+      `Choose capture source` dialog on 2026-12-29; session stayed at zero observations and no
+      screenshot file was written.
+- [ ] Revoke sharing externally and verify explicit source loss without widening. Close/minimize
+      negative checks reject without widening, but no external OS revocation control was observed on
+      Windows 10 19045; remains pending.
 - [ ] Exercise an exclusive-fullscreen game target (not a generated Qt fullscreen window).
-- [ ] Unplug a display during capture and reselect after reconnect.
-- [ ] Check mixed-DPI and scale changes and restart/re-prompt behavior.
-- [ ] Keep the failed Qt display comparison recorded as non-qualified, never as a fallback.
+- [ ] Unplug a display during capture and reselect after reconnect. Single-display host; pending.
+- [ ] Check mixed-DPI and scale changes and restart/re-prompt behavior. DPR 1.5 and repeated process
+      starts passed; mixed-display, scale-change and explicit re-prompt checks pending; WGC has no
+      consent prompt on this host.
+- [x] Keep the failed Qt display comparison recorded as non-qualified, never as a fallback.
+      `--verify-qt-display` and `--verify-qt-display --per-shot` exited 1 on target-corner
+      validation on 2026-12-29.
 
 ## Wayland / Bazzite / Fedora qualification (gate G2)
 

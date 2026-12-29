@@ -8,11 +8,11 @@ product work until the supported mode meets the exit criteria. No continuous vid
 
 ## Hosts
 
-| Host                    | OS / compositor                                           | Toolchain                                | Scaling                                    | Evidence                                                                                                                                                                                                                                                                      |
-| ----------------------- | --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.8.3 (6.11.0 historical) | DPR 1.5; 3840x2160 display, 960x540 target | Qt 6.8.3 configure/build, CTest 2/2, ten-frame WGC window/display checks, hidden probe, covered/fullscreen, per-shot and source-loss checks passed on generated targets; manual permission/indicator, exclusive-game, unplugged-display, mixed-DPI and restart checks pending |
-| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3                     | Not observed                               | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke and Wayland platform launch passed; desktop capture, portal and device checks pending                                                                                                                                    |
-| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended                        | Not observed                               | Secondary coverage pending                                                                                                                                                                                                                                                    |
+| Host                    | OS / compositor                                           | Toolchain                                | Scaling                                           | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ----------------------- | --------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.8.3 (6.11.0 historical) | DPR 1.5; single 3840x2160 display, 960x540 target | Qt 6.8.3 configure/build, CTest, ten-frame WGC window/display checks, hidden probe, covered/fullscreen, per-shot and source-loss checks passed on generated targets; framed-target WGC capture passed after initial DWM content-size adoption; yellow WGC border observed, source-picker cancel saved nothing, Qt display comparison remains non-qualified; external revocation, exclusive-game, unplugged-display, mixed-DPI/scale and explicit restart/re-prompt checks pending |
+| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3                     | Not observed                                      | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke and Wayland platform launch passed; desktop capture, portal and device checks pending                                                                                                                                                                                                                                                                                                                                        |
+| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended                        | Not observed                                      | Secondary coverage pending                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
 ## Candidate Backends
 
@@ -48,17 +48,17 @@ implemented when a source, permission or rectangle fails.
 
 ## Checks
 
-| Scenario                            | Windows native WGC                                                                                                            | Windows Qt path                                                                        | Bazzite portal                                            | Fedora portal                   |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------- |
-| Ten changing frames, probe excluded | Passed window/display with Qt 6.8.3; actual hidden-probe window check passed                                                  | Window passed without deck with Qt 6.8.3; display still fails target-corner validation | Pending                                                   | Pending                         |
-| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks with Qt 6.8.3                                         | Window passed; display corner failure blocks qualification                             | Synthetic only; desktop pending                           | Synthetic only; desktop pending |
-| Persistent versus per-shot latency  | Measured for window and display with Qt 6.8.3, see below                                                                      | Measured for window with Qt 6.8.3                                                      | Pending                                                   | Pending                         |
-| Consent / cancel / re-prompt        | Pending manual check (WGC exposes no consent dialog on this host)                                                             | Pending                                                                                | Pending                                                   | Pending                         |
-| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed with Qt 6.8.3; OS indicator/revocation check pending                           | Per-shot teardown/restart passed; OS checks pending                                    | Pending                                                   | Pending                         |
-| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved with Qt 6.8.3                                          | Pending                                                                                | Pending                                                   | Pending                         |
-| Covered / minimized / fullscreen    | Covered and Qt-fullscreen generated target passed with Qt 6.8.3; minimized source rejected; exclusive-fullscreen game pending | Pending                                                                                | Pending                                                   | Pending                         |
-| Restart / authorization restoration | No restoration implemented; pending OS check                                                                                  | Pending                                                                                | Qt 6.8 has no persistence token; physical prompts pending | Same                            |
-| Fractional or mixed DPI             | DPR 1.5 passed with Qt 6.8.3; mixed-monitor and scale-change checks pending                                                   | Window DPR 1.5 passed; other checks pending                                            | Pending                                                   | Pending                         |
+| Scenario                            | Windows native WGC                                                                                                                                                                                                                     | Windows Qt path                                                                        | Bazzite portal                                            | Fedora portal                   |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------- |
+| Ten changing frames, probe excluded | Passed window/display with Qt 6.8.3; actual hidden-probe window check passed; yellow WGC capture border observed around the generated target during `--smoke-wgc`                                                                      | Window passed without deck with Qt 6.8.3; display still fails target-corner validation | Pending                                                   | Pending                         |
+| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks with Qt 6.8.3                                                                                                                                                  | Window passed; display corner failure blocks qualification                             | Synthetic only; desktop pending                           | Synthetic only; desktop pending |
+| Persistent versus per-shot latency  | Measured for window and display with Qt 6.8.3, see below                                                                                                                                                                               | Measured for window with Qt 6.8.3                                                      | Pending                                                   | Pending                         |
+| Consent / cancel / re-prompt        | WGC exposes no consent dialog or re-prompt on this host; yellow capture border observed; source-picker Cancel saved no image or observation; explicit restart/re-prompt check remains pending                                          | Pending                                                                                | Pending                                                   | Pending                         |
+| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed with Qt 6.8.3; close/minimize source rejected without widening; OS external-revocation check remains pending (no sharing revoke control observed on Windows 10 19045)                   | Per-shot teardown/restart passed; OS checks pending                                    | Pending                                                   | Pending                         |
+| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved with Qt 6.8.3; framed window WGC initial outer-size/content-size mismatch adopted once and pool rebuilt (product capture 962x586), later changes still rejected | Pending                                                                                | Pending                                                   | Pending                         |
+| Covered / minimized / fullscreen    | Covered and Qt-fullscreen generated target passed with Qt 6.8.3; minimized source rejected; exclusive-fullscreen game pending                                                                                                          | Pending                                                                                | Pending                                                   | Pending                         |
+| Restart / authorization restoration | No restoration implemented; repeated probe process starts and per-shot restarts passed; explicit restart/re-prompt check and mixed-scale restart pending                                                                               | Pending                                                                                | Qt 6.8 has no persistence token; physical prompts pending | Same                            |
+| Fractional or mixed DPI             | DPR 1.5 passed with Qt 6.8.3; mixed-monitor and scale-change checks pending on this single-display host                                                                                                                                | Window DPR 1.5 passed; other checks pending                                            | Pending                                                   | Pending                         |
 
 ## Observed Windows Timing
 
@@ -99,10 +99,40 @@ saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 | `--verify-qt-display` and `--verify-qt-display --per-shot`           | 6.8.3 | Exit 1; target-corner validation still fails; path remains non-qualified and is not a WGC fallback                                  |
 | `--smoke-wgc --close-target`, `--resize-target`, `--minimize-target` | 6.8.3 | Exit 1 with explicit loss/size errors and no final image saved                                                                      |
 
-These are automated generated-target observations. Manual OS consent/indicator, revocation,
-exclusive-fullscreen game, unplugged-display, mixed-DPI and restart/re-prompt checks remain pending
-on Windows; Bazzite/Fedora desktop capture remains pending. No physical support beyond the tested
-Windows WGC generated-window/display mode is claimed.
+These are automated generated-target observations. The Windows handoff re-ran them on 2026-12-29
+with the same Qt 6.8.3 kit, and added the real product capture checks below. Manual OS consent,
+external revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI/scale-change and
+restart/re-prompt checks remain pending on Windows; Bazzite/Fedora desktop capture remains pending.
+No physical support beyond the tested Windows WGC generated-window/display mode is claimed.
+
+### Windows handoff observations (2026-12-29)
+
+The Windows handoff repeated the generated-target matrix on Windows 10 build 19045 (DWM, single
+3840x2160 display at DPR 1.5) with Qt 6.8.3 and MSVC 19.38. Logs are under
+`%TEMP%\kilo\qt68-evidence\`.
+
+- `--verify-wgc`, `--verify-wgc --per-shot`, `--verify-wgc-display`,
+  `--verify-wgc-display --per-shot`, `--verify-wgc --covered`, `--verify-wgc --fullscreen-target`
+  and `--smoke-wgc` all exited 0 with ten changing frames, corner/crop checks and `hiddenProbe=true`
+  for the smoke run.
+- `--verify-qt-display` and `--verify-qt-display --per-shot` still exited 1 on target-corner
+  validation; the Qt display path remains non-qualified and is not used as a WGC fallback.
+- Desktop screenshots sampled while `--smoke-wgc` was active showed a bright yellow WGC capture
+  border around the generated target window. No consent dialog or taskbar revocation control was
+  observed on Windows 10 build 19045. The probe window was hidden and absent from capture.
+- Through the real product capture path, cancelling the source picker for a screenshot request saved
+  no screenshot file and created no committed observation; the request returned accepted as an async
+  command acceptance only.
+- A windowed `--pattern` target exposed an initial WGC size mismatch: `GraphicsCaptureItem.Size()`
+  reported the outer window bounds (982x596) while the first frame content and DWM bounds were
+  962x586. `WindowsCaptureWorker` now adopts that initial window content size once and rebuilds the
+  frame pool; released/source-loss checks and all later geometry changes still fail visibly. A
+  product capture of the framed pattern target then saved a valid 962x586 PNG. The automated
+  `--verify-wgc` harness continues to use its frameless target.
+- Still pending for physical/user-assisted observation: external sharing revocation, an
+  exclusive-fullscreen game target, unplugging and reconnecting a display, mixed-DPI and runtime
+  scale changes, and an explicit restart/re-prompt check. Repeated probe process starts and per-shot
+  restarts already passed. No claim is made for those pending rows.
 
 ## Product Capture Boundary Implementation (Synthetic Tests Only)
 
@@ -111,7 +141,10 @@ per-project boundaries and `FakeCaptureBackend` behind controller acceptance-tim
 Synthetic tests verify source-pixel cropping, negative monitor origins, letterboxing, fractional DPI
 mapping, fixed-rectangle geometry rejection, full-window geometry following, unavailable-source
 rejection without fallback, cancel/late-callback isolation and immediate per-shot release. These are
-not new desktop observations; the qualification rows above remain unchanged and pending.
+not general desktop observations; the qualification rows above remain unchanged and pending. A
+2026-12-29 Windows handoff run additionally observed one product WGC capture of the framed
+`--pattern` target (962x586, after the initial content-size adoption fix) and a cancelled
+source-picker request saving no image or observation on the developer desktop.
 
 Evidence supports persistent native WGC for the tested Windows mode. Do not select the Qt display
 path as a fallback for a WGC failure. Investigate its target-corner mismatch before relying on it.

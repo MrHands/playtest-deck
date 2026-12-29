@@ -123,12 +123,6 @@ void WindowsCaptureWorker::start(quintptr id, bool display, quint64 generation)
 		m_interopDevice = winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice{
 			inspectable.detach(), winrt::take_ownership_from_abi
 		};
-		m_pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-			m_interopDevice,
-			winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
-			2,
-			m_size
-		);
 		m_closed = std::make_shared<std::atomic_bool>(false);
 		m_closedRevoker = m_item.Closed(
 			winrt::auto_revoke,
@@ -140,9 +134,7 @@ void WindowsCaptureWorker::start(quintptr id, bool display, quint64 generation)
 				}
 			}
 		);
-		m_session = m_pool.CreateCaptureSession(m_item);
-		// Do not disable the system sharing border or request borderless authorization.
-		m_session.StartCapture();
+		recreatePool();
 		m_timer->start();
 	}
 	catch (const winrt::hresult_error& error)
@@ -200,6 +192,39 @@ void WindowsCaptureWorker::fail(const QString& message)
 	);
 }
 
+void WindowsCaptureWorker::recreatePool()
+{
+	try
+	{
+		if (m_session)
+		{
+			m_session.Close();
+		}
+		if (m_pool)
+		{
+			m_pool.Close();
+		}
+	}
+	catch (const winrt::hresult_error&)
+	{
+		// The previous session or pool may already have been revoked.
+	}
+	m_session = nullptr;
+	m_pool = nullptr;
+	m_deferredFrame = nullptr;
+	m_staging = nullptr;
+	m_deliveryPending = false;
+	m_pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+		m_interopDevice,
+		winrt::Windows::Graphics::DirectX::DirectXPixelFormat::B8G8R8A8UIntNormalized,
+		2,
+		m_size
+	);
+	m_session = m_pool.CreateCaptureSession(m_item);
+	// Do not disable the system sharing border or request borderless authorization.
+	m_session.StartCapture();
+}
+
 void WindowsCaptureWorker::poll()
 {
 	try
@@ -245,7 +270,22 @@ void WindowsCaptureWorker::poll()
 		const auto size = frame.ContentSize();
 		if (size.Width != m_size.Width || size.Height != m_size.Height)
 		{
-			fail(QStringLiteral("Source size changed. Reselect bounds; no wider image is used."));
+			if (!m_display && m_lastSourceUs < 0 && size.Width > 0 && size.Height > 0)
+			{
+				// WGC reports the outer window bounds for a framed window but delivers frames
+				// at the DWM content size. Adopt that initial content size once and rebuild
+				// the pool; any later change still rejects without widening the source.
+				m_size = size;
+				frame.Close();
+				recreatePool();
+				return;
+			}
+			fail(QStringLiteral("Source size changed (%1x%2 -> %3x%4). Reselect bounds; "
+								"no wider image is used.")
+					 .arg(m_size.Width)
+					 .arg(m_size.Height)
+					 .arg(size.Width)
+					 .arg(size.Height));
 			return;
 		}
 		const qint64 sourceUs = frame.SystemRelativeTime().count() / 10;

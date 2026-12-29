@@ -27,6 +27,7 @@ public:
 private:
 	void fail(const QString& message);
 	void poll();
+	void recreatePool();
 
 	WindowsCapture* m_owner;
 	QTimer* m_timer;
