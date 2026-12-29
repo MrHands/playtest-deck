@@ -122,6 +122,14 @@ Windows 10 SDK including C++/WinRT. Set `CMAKE_PREFIX_PATH` to your Qt kit; keep
 tracked presets. On Wayland use Qt's FFmpeg multimedia backend with PipeWire and the KDE ScreenCast
 desktop portal available in the same graphical session.
 
+The native code is split into explicit projects: `deck-core` (`native/core/`), `deck-test-support`
+(`native/testsupport/`), `deck-platform-windows` (`native/platform/windows/`, Windows only),
+`deck-capture` (`native/capture/`), `playtest-deck-probe` (`native/probe/`) and `capture-tests`
+(`native/tests/`). `native/CMakeLists.txt` only orders `add_subdirectory()` calls; each project
+lists its own headers, sources, include paths and dependencies. `deck-capture` privately links
+`deck-test-support` for synthetic mode until a later phase removes that prototype path. Use
+`-DBUILD_TESTING=OFF` to configure and build the probe without Qt Test.
+
 ```sh
 cmake --preset dev
 cmake --build --preset dev
@@ -129,10 +137,11 @@ ctest --preset dev --output-on-failure
 ```
 
 Build output is under ignored `tmp/native-build`. With Ninja, run
-`tmp/native-build/native/playtest-deck-probe` (append `.exe` on Windows). Make the selected Qt kit's
-`bin` directory available on `PATH` when running Windows executables. Set `QT_MEDIA_BACKEND=ffmpeg`
-for the multimedia comparison path. The default CMake configure rejects Qt 6.9+;
-`-DDECK_ALLOW_NEWER_QT=ON` allows explicitly unqualified development checks only.
+`tmp/native-build/native/playtest-deck-probe` (append `.exe` on Windows). The test executable is
+`tmp/native-build/native/capture-tests`. Make the selected Qt kit's `bin` directory available on
+`PATH` when running Windows executables. Set `QT_MEDIA_BACKEND=ffmpeg` for the multimedia comparison
+path. The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON` allows explicitly
+unqualified development checks only.
 
 Run the probe with `--pattern` in a second process to display a deterministic changing target.
 Select a window/display, specify a rectangle in **source pixels**, start sharing and capture with

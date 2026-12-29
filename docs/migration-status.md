@@ -2,8 +2,9 @@
 
 ## Phase 1: Capture Probe
 
-Status: Phase 1 implementation delivered; desktop qualification remains open for Qt 6.8.x and
-unavailable Linux hosts. Stop here. No later phase is in scope.
+Status: Phase 1 implementation and continuation cleanup sections 1-2 delivered; desktop
+qualification remains open for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in
+scope; G1 is unresolved.
 
 ## Baseline
 
@@ -19,21 +20,34 @@ unavailable Linux hosts. Stop here. No later phase is in scope.
 ## Delivered Files
 
 - `CMakeLists.txt`, `CMakePresets.json`, `native/CMakeLists.txt`: C++20, Qt 6.8.x gate, dev build
-  and offscreen CTest presets. Build output stays under ignored `tmp/`.
-- `native/capture/`: deterministic changing target, source-pixel crop and freshness checks, one
-  latest-frame buffer, bounded Qt Multimedia conversion and generation-gated completions.
-- `native/platform/windowscapture.*`: WGC window/display backend, two-frame pool, dedicated COM/GPU
-  worker, one queued delivery, QPC presentation-age rejection and explicit release.
-- `native/ui/main.cpp`: source selection, persistent/per-shot modes, pixel bounds, hidden captures,
-  frozen preview, asynchronous atomic PNG/metrics saves and disposable desktop verification modes.
-- `native/tests/capturetest.cpp`: exact crop/PNG round trip, invalid/unknown bounds, stale frames,
-  resize/loss invalidation, timestamp regressions, fractional-DPR source pixels and ten changing
-  synthetic frames. The synthetic probe also round-trips its actual PNG/JSON writer in a temporary
-  directory without enumerating desktop sources.
+  and offscreen CTest presets. Root CMake discovers only Core/Gui; each native project discovers its
+  additional Qt modules. `native/CMakeLists.txt` only orders `add_subdirectory()` calls. Build
+  output stays under ignored `tmp/`.
+- `native/core/` (`deck-core`, Core/Gui only): `framebuffer.*`, `frozenframe.hpp` - deterministic
+  changing-source bounds, source-pixel crop and freshness checks, and the immutable frozen-frame
+  aggregate.
+- `native/testsupport/` (`deck-test-support`, Core/Gui only): `pattern.*` - deterministic changing
+  target; builds with tests off while the probe exposes synthetic mode.
+- `native/platform/windows/` (`deck-platform-windows`, Windows only): `windowscapture.*`,
+  `windowscaptureworker.*` - WGC window/display backend, two-frame pool, dedicated COM/GPU worker,
+  one queued delivery, QPC presentation-age rejection and explicit release.
+- `native/capture/` (`deck-capture`): `capturestream.*` - one latest-frame buffer, bounded Qt
+  Multimedia conversion and generation-gated completions; privately links `deck-test-support` until
+  Phase 3 removes synthetic mode.
+- `native/probe/` (`playtest-deck-probe`): `main.cpp`, `probe.*`, `patternwindow.*`,
+  `probesource.hpp`, `desktopverification.*` - source selection, persistent/per-shot modes, pixel
+  bounds, hidden captures, frozen preview, asynchronous atomic PNG/metrics saves and disposable
+  desktop verification modes. Executable output stays at `tmp/native-build/native/`.
+- `native/tests/` (`capture-tests`): `capturetest.*` - exact crop/PNG round trip, invalid/unknown
+  bounds, stale frames, resize/loss invalidation, timestamp regressions, fractional-DPR source
+  pixels and ten changing synthetic frames. The synthetic probe also round-trips its actual PNG/JSON
+  writer in a temporary directory without enumerating desktop sources. CTest registers
+  `capture-core` and `probe-synthetic` from the executable targets, with the 20 s timeout.
 - `playtest/fixtures/sessions/`, `playtest/tests/sessions.test.mjs`: sanitized saved/multi-image,
   pending, failed and legacy sessions; real legacy PNG generated only in temporary test copies.
   Tests exercise legacy recovery/reporting and verify fixture bytes remain unchanged.
-- `.clang-format`, `.clang-tidy`, `AGENTS.md`: requested C++ style and Phase 1 boundaries.
+- `.clang-format`, `.clang-tidy`, `AGENTS.md`: requested C++ style, Phase 1 boundaries and naming
+  checks for the current native project directories without generated or third-party code.
 - `README.md`, `docs/capture-matrix.md`, this file: build/run instructions and observed evidence.
   `package.json` adds only a targeted formatting command; legacy commands are unchanged.
 
@@ -80,6 +94,44 @@ unavailable Linux hosts. Stop here. No later phase is in scope.
 - Initial `npm exec` formatting flags were not forwarded by the local npm wrapper. The added
   `npm run lint:code:file:fix -- <paths>` script performed the targeted formatting instead.
 
+## Observed Verification During Continuation Cleanup
+
+Planning started at clean commit `736ce5e`; cleanup execution started at clean commit `bef9a1a`.
+Complete command outputs were saved in the OS temp directory under
+`C:/Users/Quinten/AppData/Local/Temp/kilo/qt-migration-exec-*`.
+
+- Check-only baseline: `npm run lint` passed and clang-format 19.1.5 `--dry-run --Werror` over the
+  ten native `.cpp`/`.hpp` files passed with empty output.
+- Section 1 (commit `32d68f9`) extracted `PatternWindow`, `Probe`, `ProbeSource`,
+  `nativeFrameAgeUs()`, `verifyDesktop()`, `WindowsCaptureWorker`, `CaptureTest` and
+  `deck::FrozenFrame` into per-header/implementation files while keeping the flat build working.
+  With Qt 6.11.0 and the unqualified override, configure, build and CTest passed 2/2. A 1372x1196
+  baseline/after probe capture with a generated target open differed in 0 pixels inside
+  `(60,60)-(1300,1100)`, preserving controls, labels, geometry, preview and log.
+- Section 2 split the native build into explicit projects and target ownership.
+  `cmake --preset dev -DDECK_ALLOW_NEWER_QT=ON`, `cmake --build --preset dev` and
+  `ctest --preset dev --output-on-failure` passed 2/2 from a fresh build directory. Executable
+  locations remained `tmp/native-build/native/playtest-deck-probe.exe` and
+  `tmp/native-build/native/capture-tests.exe`.
+- A separate fresh `BUILD_TESTING=OFF` configure/build passed with 14 compilation-database
+  translation units, no Qt Test references and no `capture-tests` target. Fresh configure against Qt
+  6.11.0 without `DECK_ALLOW_NEWER_QT` failed with `Qt 6.8.x required`, as intended. The dev compile
+  database has 16 translation units (10 owned native sources and 6 generated AUTOMOC files) with no
+  duplicate or obsolete paths; WGC sources are compiled only in the Windows-owned target.
+- All native files pass clang-format 19.1.5 `--dry-run --Werror`. clang-tidy 19.1.5 against all 10
+  owned translation units reported no project naming violations (dependency warnings suppressed).
+  `npm run lint` passed.
+- Interactive probe checks after the cleanup (Qt 6.11.0 development kit, generated targets only,
+  temporary output): offscreen `--smoke-test` passed; `--smoke-wgc` passed with `hiddenProbe=true`,
+  `synthetic=false`, `fileWritesVerified=true`; `--verify-wgc` with and without `--per-shot`,
+  `--verify-wgc-display` with and without `--per-shot`, `--covered` and `--fullscreen-target` passed
+  ten frames, corners and crops; `--verify-qt` with and without `--per-shot` passed window checks;
+  `--verify-qt-display` with and without `--per-shot` failed target-corner validation as before and
+  remains non-qualified; `--smoke-wgc --close-target`, `--resize-target` and `--minimize-target`
+  exited 1 with explicit loss/size errors and no final image.
+- These are unqualified Qt 6.11 development observations, not Qt 6.8 qualification. G1 remains open;
+  continuation plan sections 3-12 remain blocked or unimplemented.
+
 ## Decisions And Boundaries
 
 - Keep the Node/web recorder untouched and usable. Do not open or recover real recordings.
@@ -87,7 +139,8 @@ unavailable Linux hosts. Stop here. No later phase is in scope.
 - Default builds require Qt 6.8.x; a clearly labelled newer-Qt override permits local API/build
   checks only.
 - No physical capture support will be claimed from offscreen tests or source inspection.
-- No commits are authorized by the assignment; leave changes available for review.
+- Structural cleanup sections 1-2 were committed in scoped commits; product phases remain blocked
+  until G1 has Qt 6.8.x build/capture evidence recorded here and in `docs/capture-matrix.md`.
 
 ## Evidence-Supported Strategy And Outstanding Decisions
 
@@ -108,6 +161,7 @@ unavailable Linux hosts. Stop here. No later phase is in scope.
 ## Next Concrete Task
 
 Run the documented dev configure/build/CTest with Qt 6.8.x, then run the capture-matrix procedure on
-Bazzite KDE Wayland. Complete the remaining Windows consent/revocation and game checks. Investigate
-the Qt display target-corner failure only if that comparison path will be retained. Do not start
-Phase 2 on the basis of the newer-Qt Windows development results alone.
+available desktops, including Bazzite KDE Wayland. Complete the remaining Windows consent/revocation
+and game checks. Record the evidence and resolve G1 before starting continuation section 4 or any
+later product phase. Do not start Phase 2 on the basis of the newer-Qt Windows development results
+alone.

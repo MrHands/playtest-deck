@@ -1,6 +1,6 @@
 Checks: '-*,readability-identifier-naming'
 WarningsAsErrors: 'readability-identifier-naming'
-HeaderFilterRegex: '[/\\]native[/\\](capture|ui|platform|tests)[/\\]'
+HeaderFilterRegex: '[/\\]native[/\\](core|testsupport|capture|probe|tests|platform[/\\]windows)[/\\]'
 CheckOptions:
   readability-identifier-naming.MemberCase: camelBack
   readability-identifier-naming.MemberPrefix: m_

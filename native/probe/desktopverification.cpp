@@ -13,9 +13,9 @@
 #include <QWindowCapture>
 #include <cstdio>
 
-#include "capture/capturestream.hpp"
-#include "capture/framebuffer.hpp"
+#include "capturestream.hpp"
 #include "desktopverification.hpp"
+#include "framebuffer.hpp"
 #include "patternwindow.hpp"
 
 #ifdef Q_OS_WIN

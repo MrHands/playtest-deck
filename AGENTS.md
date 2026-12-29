@@ -11,6 +11,21 @@
 - The intended application is a tray-resident process in the logged-in graphical session, not a
   machine-wide daemon. Phase 1 does not implement startup or the tray shell.
 
+## Native Layout
+
+- `native/core/` (`deck-core`) owns the frame buffer and frozen-frame data with Core/Gui only.
+- `native/testsupport/` (`deck-test-support`) owns the deterministic test pattern; it must build
+  with tests off while the probe exposes synthetic mode.
+- `native/platform/windows/` (`deck-platform-windows`) owns Windows Graphics Capture and builds only
+  on Windows.
+- `native/capture/` (`deck-capture`) owns the capture stream and privately links test support until
+  Phase 3 removes synthetic mode.
+- `native/probe/` (`playtest-deck-probe`) owns the Phase 1 probe executable.
+- `native/tests/` (`capture-tests`) owns Qt Test capture tests and CTest registrations.
+- `native/CMakeLists.txt` only orchestrates ordered `add_subdirectory()` calls; keep explicit
+  per-target sources, include paths and dependencies, without source globbing or Widgets in core
+  logic.
+
 ## C++ Style
 
 - Use C++20, Qt 6.8.x, `.hpp` headers, Allman braces and tabs for indentation.

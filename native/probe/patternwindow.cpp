@@ -1,6 +1,6 @@
 #include <QPainter>
 
-#include "capture/pattern.hpp"
+#include "pattern.hpp"
 #include "patternwindow.hpp"
 
 PatternWindow::PatternWindow(bool frameless)

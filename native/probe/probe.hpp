@@ -12,8 +12,8 @@
 #include <QWidget>
 #include <memory>
 
-#include "capture/capturestream.hpp"
-#include "capture/framebuffer.hpp"
+#include "capturestream.hpp"
+#include "framebuffer.hpp"
 #include "probesource.hpp"
 
 class QCheckBox;

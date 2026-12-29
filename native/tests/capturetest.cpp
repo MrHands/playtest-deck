@@ -1,9 +1,9 @@
 #include <QBuffer>
 #include <QtTest>
 
-#include "capture/framebuffer.hpp"
-#include "capture/pattern.hpp"
 #include "capturetest.hpp"
+#include "framebuffer.hpp"
+#include "pattern.hpp"
 
 void CaptureTest::cornersAndChangingCounter()
 {

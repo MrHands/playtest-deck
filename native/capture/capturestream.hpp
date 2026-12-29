@@ -12,7 +12,7 @@
 #include <memory>
 
 #ifdef Q_OS_WIN
-#include "platform/windowscapture.hpp"
+#include "windowscapture.hpp"
 #endif
 
 namespace deck
