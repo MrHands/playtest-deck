@@ -526,30 +526,97 @@ hidden-probe path.
   restricted display-only prototype and fakes until a direct portal adapter or future Qt API is
   tested. Full evidence is in `docs/capture-matrix.md`.
 
+### Windows Handoff Continuation (2026-12-29)
+
+The Linux G2 handoff restored the original migration plan and returned the Windows continuation. UAC
+configuration allowed a non-prompting elevated PowerShell; elevated access disabled the legacy
+`Playtest Recorder` scheduled task (Ready to Disabled) and created a disposable clean local account
+`ptdeckclean` (non-admin Users member, profile and shared qualification directory). After the checks
+the disposable account, profile, shared directory and encrypted credential file were removed; logs
+remain under `%TEMP%\kilo\qt68-evidence\`.
+
+- Code fixes from these checks: `CaptureStream` now creates `QScreenCapture`/`QWindowCapture` lazily
+  so Windows native WGC/tray startup does not initialize Qt's screen-capture backend; the
+  `playtest-deck` target is `WIN32_EXECUTABLE` so tray launch opens no console;
+  `WindowsCaptureWorker` no longer calls `GraphicsCaptureSession::IsSupported()`, catches
+  `std::exception` (including `std::bad_alloc` from `E_OUTOFMEMORY`) and `catch (...)` with an
+  explicit `Windows Graphics Capture could not start. Reselect a visible source.` failure instead of
+  aborting; `AudioRecorder` listens to `QMediaDevices::audioInputsChanged` to finalize with a
+  device-loss error. `WindowsCaptureWorker` and `AudioRecorder` also keep their previous
+  retry/source-loss handling.
+- Clean-account G3 checks: the staged package copy at a shared space/non-ASCII path launched with
+  `--tray` and no Qt on `PATH`, stayed hidden with no console window, answered packaged CLI status/
+  start/IPC, and a second launch exited 0 in 145 ms while the existing window became visible (single
+  owner). Diagnostics resolved `../share/playtest-deck/worker.py` (present), reported
+  `faster-whisper 1.2.1` from shared Python/venv dependencies, listed configured C270/Arctis
+  microphones and generated 8 MiraBox wrappers pointing at the packaged launcher. A real microphone
+  dictation produced a 130284-byte WAV and the packaged worker saved its transcript. Safe shutdown
+  finalized the session as complete. WGC capture in this alternate-credential logon session failed
+  explicitly with `Windows Graphics Capture could not start...` (`E_OUTOFMEMORY`) while the app
+  stayed alive; WGC capture worked on the developer interactive desktop (including an
+  exclusive-fullscreen game).
+- Clean-account G4 checks: with the legacy task disabled, Diagnostics **Enable startup** on the
+  clean account wrote one HKCU Run value `PlaytestDeck` containing the packaged executable and
+  `--tray` (no Startup-folder item; label `Enabled: yes · Registry · Windows current-user Run`).
+  Launching that stored Run command as the clean user produced a hidden tray process with no
+  project, no active recording and no worker process; Diagnostics **Disable startup** removed the
+  value (label `Enabled: no`). Second launch, relocation, safe shutdown and uninstall data
+  preservation were already observed on the developer desktop. The literal interactive sign-in/
+  logon event was not performed because it would end the active agent session; no startup value was
+  left enabled on the developer desktop and the legacy task remains Disabled as the required
+  migration step.
+- Remaining capture observations: the Unity game `FISH FEAR ME.exe` launched with
+  `-screen-fullscreen 1 -window-mode exclusive -screen-width 1920 -screen-height 1080` as a
+  full-monitor WS_POPUP target; product saved-boundary WGC capture saved a 3840x2160 PNG showing the
+  game menu with no probe/dialog pixels. Restart and offline reopen reused saved bounds without a
+  WGC prompt. Windows 10 19045 still exposed no taskbar revocation control (recorded limitation);
+  display unplug/reconnect and mixed-DPI/runtime scale checks remain pending on this single-display
+  host.
+- Device-loss check: elevated software disable of the selected audio endpoint or the C270 USB
+  composite device during recording did not detach the active stream from the Qt input list (the
+  C270 recording completed a full 60 s WAV; disabling USB while active returned Generic failure).
+  Disabling the USB device while idle did remove it from Qt's list. Physical unplug/partial-WAV
+  retention is still not observed, so that checklist row remains pending.
+- Final acceptance dry run (developer desktop, staged package, restored original plan): used the
+  changing `--pattern` target with fixed crop bounds 900x520 inside the 962x586 framed window (the
+  exclusive-fullscreen game target was exercised separately). Entries committed in press order:
+  `001` note with two screenshots and audio, `002` standalone image, `003` annotated image
+  (circle/undo/redraw/save; repeat draw cancelled and removed `004.png` and entry), `005`
+  interrupted/resumed note with two saved audio segments (resume checkbox after Save Bug started a
+  new segment), and `006` bug with marked image, strokes, comment and dictation-take audio. After
+  `end`/`report`, `REPORT.md` had five entries and 13 links, all of which resolved; every PNG was
+  900x520; no `004` file remained; pending/failures were 0. Offline restart with `HF_HUB_OFFLINE=1`
+  reopened the completed session in Review with the five entries. Worker failure/retry with retained
+  audio was observed earlier; microphone-disconnect recovery and external capture revocation remain
+  pending, and the acceptance did not run on a truly interactive clean-account sign-in
+  (alternate-credential logon fails WGC with E_OUTOFMEMORY).
+
 ## Remaining Gates And Pending Evidence
 
-- Manual Windows capture rows still pending: external sharing revocation, exclusive-fullscreen game,
-  unplug/reconnect display, mixed-DPI/scale changes and explicit restart/re-prompt; the Qt display
-  comparison remains non-qualified. Wayland portal checks were observed on 2026-12-29 and G2 is
-  resolved against production Wayland capture; clean-account Bazzite G3/startup, runtime
-  scale/mixed-display/unplug checks and Fedora desktop coverage remain pending.
-- Real audio device-loss/partial WAV retention and the physical MiraBox sequence remain pending (no
-  unplug/admin device disable, no MiraBox device). Offline model/worker, CLI/launcher/non-ASCII,
-  request-id/focus/shortcut and developer-desktop package checks are recorded above; clean-account
-  Windows/Linux package validation (G3) remains pending.
-- G4 startup: the legacy `Playtest Recorder` task remains active because disable was denied; native
-  startup enable/disable, one-mechanism sign-in and no-microphone-at-sign-in checks remain pending
-  on an authorized/clean account. Explicit disposable-cache model acquisition and native bindings
-  regeneration were performed; no login setting or system component was changed.
-- Legacy web/Node retirement has not started; `npm test` and the legacy recorder remain runnable
-  until semantic parity, the final acceptance playtest and the parity/retirement gate pass.
+- Manual Windows capture rows still pending: display unplug/reconnect and mixed-DPI/runtime scale
+  changes; external sharing revocation is unavailable on Windows 10 19045 (no OS control) and is
+  recorded as a limitation. The Qt display comparison remains non-qualified. Wayland G2 is resolved
+  against production capture; clean-account Bazzite G3/startup, runtime scale/mixed-display/unplug
+  checks and Fedora desktop coverage remain pending.
+- Real audio physical-unplug/partial WAV retention and the physical MiraBox sequence remain pending
+  (software endpoint/USB disable while recording did not detach the active stream; no MiraBox device
+  present). Clean-account interactive sign-in package capture/acceptance remains pending because WGC
+  fails with E_OUTOFMEMORY in the alternate-credential logon session; Linux G3/startup and final
+  acceptance remain pending on Linux.
+- G4 startup: the legacy `Playtest Recorder` task is Disabled; clean-account native startup
+  enable/disable, one-mechanism registry and hidden no-recording startup-command launch were
+  observed through Diagnostics. The literal interactive sign-in/no-microphone-at-sign-in event
+  remains pending. No startup value is enabled on the developer desktop.
+- Final acceptance: the developer-desktop dry run passed the five-entry flow and offline reopen, but
+  the required clean-account sign-in run, microphone-disconnect recovery and external capture
+  revocation remain pending. Legacy web/Node retirement has not started; `npm test` and legacy
+  recorder commands remain runnable.
 
 ## Next Concrete Task
 
-On Windows, run the elevated legacy-task disable, complete the remaining manual capture rows,
-device-loss WAV retention and G4 startup checks on a clean/authorized account, then run the
-clean-account five-entry final acceptance playtest with offline restart/recovery using the restored
-`plans/PLAYTEST-DECK-QT-MIGRATION.md`. On a Linux KDE Wayland desktop, complete clean-account G3 and
-startup checks and the final acceptance run; runtime scale/mixed-display/unplug observations remain
-pending. Do not claim pending rows from synthetic/headless or developer-desktop tests, and do not
-remove legacy code until those gates pass.
+On Windows, use a truly interactive clean-account sign-in (not alternate credentials) for the
+remaining WGC capture/acceptance and literal sign-in/no-microphone check; complete display
+unplug/reconnect, mixed-DPI/runtime scale, physical microphone-unplug partial WAV retention and the
+physical MiraBox sequence. On Linux, complete clean-account G3, startup and final acceptance. Do not
+claim pending rows from synthetic/headless, alternate-credential or developer-desktop evidence, and
+do not remove legacy code until those gates pass.

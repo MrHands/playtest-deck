@@ -119,13 +119,17 @@ in `native/` now provides the tray shell, serialized session controller and sche
 project-specific capture boundaries and selectors, audio/worker transcription queue, freehand
 drawing, capture-first bug dialog with field-bound dictation, CLI and launch helpers, global
 shortcut status, review window, portable reports, diagnostics and opt-in startup management.
-Observed on the 2026-12-29 Windows developer desktop: real selectable microphones, offline local
-model transcription, CLI/launcher/non-ASCII paths, source-picker cancellation and framed-target WGC
-capture were exercised with temporary data; device-loss/partial WAV retention, physical MiraBox,
-manual capture rows, clean-account package/startup checks and the final acceptance playtest remain
-pending in [the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma
-Wayland portal checks on 2026-12-29 resolved G2 against enabling production capture; unsupported
-Wayland portal paths stay disabled and no pending platform support is claimed.
+Observed on the 2026-12-29 Windows developer desktop and a disposable clean account: real selectable
+microphones, offline local model transcription, CLI/launcher/non-ASCII paths, source-picker
+cancellation, framed-target and exclusive-fullscreen-game WGC capture, clean-account tray/IPC/audio/
+packaged-worker checks, native startup enable/disable with one Run-key mechanism, and a developer-
+desktop five-entry acceptance dry run with offline session reopen were exercised with temporary
+data. Physical microphone-unplug/partial WAV retention, physical MiraBox, display
+unplug/mixed-DPI/scale checks, true interactive clean-account sign-in acceptance and Linux
+G3/startup/final acceptance remain pending in
+[the qualification checklist](docs/qualification-checklist.md). Bazzite KDE Plasma Wayland portal
+checks on 2026-12-29 resolved G2 against enabling production capture; unsupported Wayland portal
+paths stay disabled and no pending platform support is claimed.
 
 Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
 Multimedia, Concurrent, Network and Test. On Windows run in an x64 MSVC 2022 developer terminal with
@@ -168,10 +172,12 @@ deterministic test pattern, `FakeCaptureBackend`, `fakeworker.py`), `deck-ui` (`
 `-DDECK_BUILD_DEV_PROBE=OFF`) and the Qt Test executables under `native/tests/`. Shipping targets do
 not link probe/test-support; `-DBUILD_TESTING=OFF` configure and build without Qt Test.
 `native/deploy/` stages Windows portable/per-user and Linux AppDir/AppImage candidates
-(`package-windows`/`package-linux` targets). The Windows package was staged and exercised from a
-temporary space/non-ASCII path on the developer desktop (tray, second launch, IPC, capture, audio,
-packaged worker, relocation, safe shutdown and uninstall data preservation); clean-account package
-validation (gate G3) and actual installation/startup changes (gate G4) remain pending.
+(`package-windows`/`package-linux` targets). The Windows package was staged and exercised from
+temporary space/non-ASCII paths on the developer desktop and a disposable clean account (tray,
+second launch, IPC, capture, audio/multimedia, packaged worker, relocation, safe shutdown, uninstall
+data preservation and one-mechanism native startup enable/disable); WGC capture failed explicitly in
+the alternate-credential clean logon session, so true interactive clean-account package acceptance
+(gate G3) and the literal interactive sign-in observation for G4 remain pending, as does Linux G3.
 
 ```sh
 cmake --preset dev -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/msvc2022_64

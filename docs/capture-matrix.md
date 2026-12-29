@@ -8,11 +8,11 @@ product work until the supported mode meets the exit criteria. No continuous vid
 
 ## Hosts
 
-| Host                    | OS / compositor                                           | Toolchain                                | Scaling                                                               | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ----------------------- | --------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.8.3 (6.11.0 historical) | DPR 1.5; single 3840x2160 display, 960x540 target                     | Qt 6.8.3 configure/build, CTest, ten-frame WGC window/display checks, hidden probe, covered/fullscreen, per-shot and source-loss checks passed on generated targets; framed-target WGC capture passed after initial DWM content-size adoption; yellow WGC border observed, source-picker cancel saved nothing, Qt display comparison remains non-qualified; external revocation, exclusive-game, unplugged-display, mixed-DPI/scale and explicit restart/re-prompt checks pending |
-| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3                     | 100%: 1920x1080 DPR 1; 125%: 1536x864 logical DPR 2, portal 1920x1080 | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke; 2026-12-29 host portal checks: persistent ten changing 1920x1080 frames and three per-shot prompts passed corner/crop checks; confirmed 125% retry passed; cancel and external stop-sharing produced no error within 30 s; source timestamps/age `-1`; no restore token; G2 decided: no qualifying Qt 6.8 portal mode, production Wayland stays disabled; clean-account/tray/worker/startup checks pending                  |
-| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended                        | Not observed                                                          | Secondary coverage pending                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Host                    | OS / compositor                                           | Toolchain                                | Scaling                                                               | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ----------------------- | --------------------------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.8.3 (6.11.0 historical) | DPR 1.5; single 3840x2160 display, 960x540 target                     | Qt 6.8.3 configure/build, CTest, ten-frame WGC window/display checks, hidden probe, covered/fullscreen, per-shot and source-loss checks passed on generated targets; framed-target WGC capture passed after initial DWM content-size adoption; exclusive-fullscreen game captured (3840x2160); yellow WGC border observed, source-picker cancel saved nothing, Qt display comparison remains non-qualified; clean disposable account package/startup checks passed except WGC failed explicitly in the alternate-credential logon session; external revocation unavailable (no OS control), unplugged-display and mixed-DPI/scale checks remain pending |
+| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3                     | 100%: 1920x1080 DPR 1; 125%: 1536x864 logical DPR 2, portal 1920x1080 | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke; 2026-12-29 host portal checks: persistent ten changing 1920x1080 frames and three per-shot prompts passed corner/crop checks; confirmed 125% retry passed; cancel and external stop-sharing produced no error within 30 s; source timestamps/age `-1`; no restore token; G2 decided: no qualifying Qt 6.8 portal mode, production Wayland stays disabled; clean-account/tray/worker/startup checks pending                                                                                                                                                                                        |
+| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended                        | Not observed                                                          | Secondary coverage pending                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 
 ## Candidate Backends
 
@@ -48,17 +48,17 @@ implemented when a source, permission or rectangle fails.
 
 ## Checks
 
-| Scenario                            | Windows native WGC                                                                                                                                                                                                                     | Windows Qt path                                                                        | Bazzite portal                                                                                                                                                                 | Fedora portal                   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| Ten changing frames, probe excluded | Passed window/display with Qt 6.8.3; actual hidden-probe window check passed; yellow WGC capture border observed around the generated target during `--smoke-wgc`                                                                      | Window passed without deck with Qt 6.8.3; display still fails target-corner validation | Passed ten changing 1920x1080 persistent frames and three per-shot frames on a fullscreen pattern target; hidden-probe exclusion not exercised on Wayland                      | Pending                         |
-| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks with Qt 6.8.3                                                                                                                                                  | Window passed; display corner failure blocks qualification                             | Passed corner and known 256x16 crop checks at 100% and confirmed 125% scaling; product manual-bound selection not exercised                                                    | Synthetic only; desktop pending |
-| Persistent versus per-shot latency  | Measured for window and display with Qt 6.8.3, see below                                                                                                                                                                               | Measured for window with Qt 6.8.3                                                      | Persistent first frame 4878 ms including consent, warm frame intervals 18-50 ms; per-shot 3 prompts, command-to-frame 2449-3771 ms including human approval                    | Pending                         |
-| Consent / cancel / re-prompt        | WGC exposes no consent dialog or re-prompt on this host; yellow capture border observed; source-picker Cancel saved no image or observation; explicit restart/re-prompt check remains pending                                          | Pending                                                                                | Portal consent appeared for every start; cancel produced no frame and no `CaptureStream::failed` signal within 30 s; per-shot, release/restart and process restart re-prompted | Pending                         |
-| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed with Qt 6.8.3; close/minimize source rejected without widening; OS external-revocation check remains pending (no sharing revoke control observed on Windows 10 19045)                   | Per-shot teardown/restart passed; OS checks pending                                    | External stop-sharing from KDE after one frame produced no `CaptureStream::failed` signal within timeout; stop/restart re-prompted; no explicit source-loss error              | Pending                         |
-| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved with Qt 6.8.3; framed window WGC initial outer-size/content-size mismatch adopted once and pool rebuilt (product capture 962x586), later changes still rejected | Pending                                                                                | Single-display host: display unplug and runtime geometry change not tested; scale change between starts tested at 100% and 125%                                                | Pending                         |
-| Covered / minimized / fullscreen    | Covered and Qt-fullscreen generated target passed with Qt 6.8.3; minimized source rejected; exclusive-fullscreen game pending                                                                                                          | Pending                                                                                | Fullscreen pattern target used; covered/minimized/source-loss rows not tested                                                                                                  | Pending                         |
-| Restart / authorization restoration | No restoration implemented; repeated probe process starts and per-shot restarts passed; explicit restart/re-prompt check and mixed-scale restart pending                                                                               | Pending                                                                                | Qt 6.8 has no persistence token; every per-shot/restart/process start prompted again; indicator release was not observed                                                       | Same                            |
-| Fractional or mixed DPI             | DPR 1.5 passed with Qt 6.8.3; mixed-monitor and scale-change checks pending on this single-display host                                                                                                                                | Window DPR 1.5 passed; other checks pending                                            | 100% DPR 1 and 125% logical 1536x864 DPR 2 with 1920x1080 portal frames passed confirmed corner/crop checks; runtime scale change and mixed displays pending                   | Pending                         |
+| Scenario                            | Windows native WGC                                                                                                                                                                                                                                                                                                                        | Windows Qt path                                                                        | Bazzite portal                                                                                                                                                                 | Fedora portal                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| Ten changing frames, probe excluded | Passed window/display with Qt 6.8.3; actual hidden-probe window check passed; yellow WGC capture border observed around the generated target during `--smoke-wgc`                                                                                                                                                                         | Window passed without deck with Qt 6.8.3; display still fails target-corner validation | Passed ten changing 1920x1080 persistent frames and three per-shot frames on a fullscreen pattern target; hidden-probe exclusion not exercised on Wayland                      | Pending                         |
+| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks with Qt 6.8.3                                                                                                                                                                                                                                                     | Window passed; display corner failure blocks qualification                             | Passed corner and known 256x16 crop checks at 100% and confirmed 125% scaling; product manual-bound selection not exercised                                                    | Synthetic only; desktop pending |
+| Persistent versus per-shot latency  | Measured for window and display with Qt 6.8.3, see below                                                                                                                                                                                                                                                                                  | Measured for window with Qt 6.8.3                                                      | Persistent first frame 4878 ms including consent, warm frame intervals 18-50 ms; per-shot 3 prompts, command-to-frame 2449-3771 ms including human approval                    | Pending                         |
+| Consent / cancel / re-prompt        | WGC exposes no consent dialog or re-prompt on this host; yellow capture border observed; source-picker Cancel saved no image or observation; restart and offline reopen reused saved bounds without a prompt; clean alternate-credential logon session failed explicitly (`Windows Graphics Capture could not start...`) without crashing | Pending                                                                                | Portal consent appeared for every start; cancel produced no frame and no `CaptureStream::failed` signal within 30 s; per-shot, release/restart and process restart re-prompted | Pending                         |
+| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed with Qt 6.8.3; close/minimize source rejected without widening; Windows 10 19045 exposes no taskbar revocation control; external-revocation limitation recorded, not invented as a pass                                                                                                    | Per-shot teardown/restart passed; OS checks pending                                    | External stop-sharing from KDE after one frame produced no `CaptureStream::failed` signal within timeout; stop/restart re-prompted; no explicit source-loss error              | Pending                         |
+| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved with Qt 6.8.3; framed window WGC initial outer-size/content-size mismatch adopted once and pool rebuilt (product capture 962x586), later changes still rejected; clean alternate-session WGC failure now caught as explicit error                                  | Pending                                                                                | Single-display host: display unplug and runtime geometry change not tested; scale change between starts tested at 100% and 125%                                                | Pending                         |
+| Covered / minimized / fullscreen    | Covered and Qt-fullscreen generated target passed with Qt 6.8.3; minimized source rejected; exclusive-fullscreen Unity game (forced window-mode exclusive, full monitor) captured 3840x2160 PNG through product WGC with dialog/probe excluded                                                                                            | Pending                                                                                | Fullscreen pattern target used; covered/minimized/source-loss rows not tested                                                                                                  | Pending                         |
+| Restart / authorization restoration | No restoration implemented; repeated probe process starts, per-shot restarts, app restart and offline reopen with saved bounds passed; mixed-scale restart pending                                                                                                                                                                        | Pending                                                                                | Qt 6.8 has no persistence token; every per-shot/restart/process start prompted again; indicator release was not observed                                                       | Same                            |
+| Fractional or mixed DPI             | DPR 1.5 passed with Qt 6.8.3; mixed-monitor and scale-change checks pending on this single-display host                                                                                                                                                                                                                                   | Window DPR 1.5 passed; other checks pending                                            | 100% DPR 1 and 125% logical 1536x864 DPR 2 with 1920x1080 portal frames passed confirmed corner/crop checks; runtime scale change and mixed displays pending                   | Pending                         |
 
 ## Observed Windows Timing
 
@@ -100,11 +100,11 @@ saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 | `--smoke-wgc --close-target`, `--resize-target`, `--minimize-target` | 6.8.3 | Exit 1 with explicit loss/size errors and no final image saved                                                                      |
 
 These are automated generated-target observations. The Windows handoff re-ran them on 2026-12-29
-with the same Qt 6.8.3 kit, and added the real product capture checks below. Manual OS consent,
-external revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI/scale-change and
-restart/re-prompt checks remain pending on Windows. Bazzite/Fedora desktop capture was pending at
-that point and was observed separately in the G2 section below. No physical support beyond the
-tested Windows WGC generated-window/display mode is claimed.
+with the same Qt 6.8.3 kit, and added the real product capture checks below. External revocation is
+unavailable on Windows 10 19045 (no OS control, recorded as a limitation); unplugged-display and
+mixed-DPI/scale-change checks remain pending on Windows. Bazzite/Fedora desktop capture was pending
+at that point and was observed separately in the G2 section below. No physical support beyond the
+tested Windows WGC generated-window/display and exclusive-game modes is claimed.
 
 ### Windows handoff observations (2026-12-29)
 
@@ -130,10 +130,48 @@ The Windows handoff repeated the generated-target matrix on Windows 10 build 190
   frame pool; released/source-loss checks and all later geometry changes still fail visibly. A
   product capture of the framed pattern target then saved a valid 962x586 PNG. The automated
   `--verify-wgc` harness continues to use its frameless target.
-- Still pending for physical/user-assisted observation: external sharing revocation, an
-  exclusive-fullscreen game target, unplugging and reconnecting a display, mixed-DPI and runtime
-  scale changes, and an explicit restart/re-prompt check. Repeated probe process starts and per-shot
-  restarts already passed. No claim is made for those pending rows.
+- Still pending or limited for physical/user-assisted observation: external sharing revocation is
+  unavailable on Windows 10 19045 (no OS control; recorded as a limitation), and unplugging/
+  reconnecting a display plus mixed-DPI and runtime scale-change checks remain pending on this
+  single-display host. Repeated probe process starts, per-shot restarts, product restarts and
+  offline reopen already passed without a WGC prompt. No claim is made for pending rows.
+
+### Windows handoff continuation (2026-12-29)
+
+Following the Linux G2 handoff, the elevated Windows shell disabled the legacy `Playtest Recorder`
+task and created a disposable clean local account for package/startup checks.
+
+- Exclusive-fullscreen game: `FISH FEAR ME.exe` launched with
+  `-screen-fullscreen 1 -window-mode exclusive -screen-width 1920 -screen-height 1080` created a
+  full-monitor WS_POPUP window. The product's saved-boundary WGC capture saved a 3840x2160 PNG
+  showing the game menu with no probe or dialog pixels.
+- Clean alternate-credential logon session: Qt's eager `QScreenCapture`/`QWindowCapture` members and
+  WGC `GraphicsCaptureItem` activation failed with `E_OUTOFMEMORY` (`std::bad_alloc`). The product
+  exposed and fixed this by constructing Qt screen/window capture objects lazily, removing the
+  `GraphicsCaptureSession::IsSupported()` pre-check, and catching `std::exception`/`bad_alloc` plus
+  a fallback in the WGC worker. In the clean alternate session a capture request now failed
+  explicitly with `Windows Graphics Capture could not start. Reselect a visible source.` while the
+  app stayed alive; the same package captured on the developer interactive desktop. The product
+  executable was also made a Windows GUI subsystem binary so tray launch creates no console window.
+- On the clean account, packaged tray launch, second-launch activation, CLI/IPC, Diagnostics
+  worker-script resolution/dependencies, audio/multimedia device listing, real microphone dictation
+  with packaged-worker transcription, launcher generation and safe shutdown passed. WGC capture
+  could not be qualified in an alternate-credential logon session; true interactive clean-account
+  sign-in capture/acceptance remains pending.
+- Native startup through Diagnostics on the clean account wrote the single HKCU Run value
+  `PlaytestDeck` (`--tray`), with no Startup-folder item; launching the stored command produced a
+  hidden tray process with no project, worker or recording; disabling removed the value. The literal
+  interactive logon/sign-in event was not observed because it would end the agent session.
+- Device-loss check: elevated software disable of the selected audio endpoint or USB composite
+  device while recording did not detach the active stream from Qt's input list (the recording
+  completed a full 60 s WAV); disabling the USB device while idle removed it from Qt's list. A
+  `QMediaDevices::audioInputsChanged` handler was added to `AudioRecorder`, but actual physical
+  unplug/partial-WAV retention remains pending.
+- Final acceptance dry run on the developer desktop with the staged package and the restored plan
+  script produced five ordered entries (001 two-image note, 002 standalone image, 003 annotated
+  image, 005 two-segment interrupted/resumed note, 006 bug with image/comment/dictation take) and no
+  cancelled 004 files; all 13 report links resolved, all PNGs were 900x520 cropped bounds, and
+  offline restart reopened the session from Review. Clean-account acceptance remains pending.
 
 ## Gate G2 Decision And Wayland Observations (2026-12-29)
 
@@ -179,7 +217,7 @@ These results resolve G2 as a negative decision: no production Wayland capture m
 Wayland support is not claimed. The Windows Qt display path remains non-qualified and is not a WGC
 fallback.
 
-## Product Capture Boundary Implementation (Synthetic Tests Only)
+## Product Capture Boundary Implementation
 
 The continuation implementation added `CaptureBoundary`, `CaptureService`, `CaptureSelector`, saved
 per-project boundaries and `FakeCaptureBackend` behind controller acceptance-time ownership.
@@ -187,17 +225,20 @@ Synthetic tests verify source-pixel cropping, negative monitor origins, letterbo
 mapping, fixed-rectangle geometry rejection, full-window geometry following, unavailable-source
 rejection without fallback, cancel/late-callback isolation and immediate per-shot release. These are
 not general desktop observations; the qualification rows above remain unchanged and pending. A
-2026-12-29 Windows handoff run additionally observed one product WGC capture of the framed
-`--pattern` target (962x586, after the initial content-size adoption fix) and a cancelled
-source-picker request saving no image or observation on the developer desktop.
+2026-12-29 Windows handoff run additionally observed product WGC captures of the framed `--pattern`
+target (962x586, after the initial content-size adoption fix) and an exclusive-fullscreen Unity game
+(3840x2160), a cancelled source-picker request saving no image or observation, and the five-entry
+acceptance dry run with 900x520 fixed crop bounds on the developer desktop. Clean-account
+interactive capture/acceptance remains pending because WGC failed explicitly in the
+alternate-credential logon session.
 
 Evidence supports persistent native WGC for the tested Windows mode. Do not select the Qt display
 path as a fallback for a WGC failure. Investigate its target-corner mismatch before relying on it.
 On Wayland, G2 is resolved against enabling production capture until a portal/PipeWire mode with
 explicit identity, freshness, cancellation/revocation and restoration controls is tested. The tested
-fullscreen source was a Qt test window, not a game using exclusive fullscreen or protected graphics.
-Human permission/indicator checks remain pending on all platforms except the observed portal consent
-and external stop-sharing rows recorded above.
+Windows exclusive-fullscreen source was a real Unity game window; protected graphics/content,
+display unplug and mixed-DPI/runtime scale remain untested. Human permission/indicator checks remain
+pending on Windows beyond the observed capture border and unavailable external-revocation control.
 
 ## Reproducible Desktop Procedure
 
@@ -247,10 +288,10 @@ ctest --preset dev --output-on-failure
 ```
 
 Run the Windows automated checks from `solution\native\playtest-deck-probe.exe` and record the Qt
-6.8.x version and results in the tables above. Complete the manual permission or sharing-indicator,
-revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI and restart observations;
-synthetic CTest and generated-target commands do not satisfy those rows. Keep `--verify-qt-display`
-non-qualified if target-corner validation still fails.
+6.8.x version and results in the tables above. Remaining manual observations are unplugged-display
+and mixed-DPI/runtime scale changes; external revocation is unavailable on Windows 10 19045 (record
+the limitation, do not invent a pass). Synthetic CTest and generated-target commands do not satisfy
+those rows. Keep `--verify-qt-display` non-qualified if target-corner validation still fails.
 
 ## Source Evidence
 

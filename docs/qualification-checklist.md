@@ -19,13 +19,18 @@ pending.
       `Choose capture source` dialog on 2026-12-29; session stayed at zero observations and no
       screenshot file was written.
 - [ ] Revoke sharing externally and verify explicit source loss without widening. Close/minimize
-      negative checks reject without widening, but no external OS revocation control was observed on
-      Windows 10 19045; remains pending.
-- [ ] Exercise an exclusive-fullscreen game target (not a generated Qt fullscreen window).
+      negative checks reject without widening; a second 2026-12-29 check confirmed Windows 10 19045
+      still exposes no taskbar sharing-revocation control, so external revocation is unavailable on
+      this host and remains a recorded limitation rather than a pass.
+- [x] Exercise an exclusive-fullscreen game target (not a generated Qt fullscreen window). Observed
+      2026-12-29 on Windows: Unity game FISH FEAR ME launched with
+      `-screen-fullscreen 1 -window-mode exclusive -screen-width 1920 -screen-height 1080` (full
+      monitor, WS_POPUP); product saved-boundary WGC capture saved a 3840x2160 PNG with the game
+      visible and the probe/dialog excluded.
 - [ ] Unplug a display during capture and reselect after reconnect. Single-display host; pending.
-- [ ] Check mixed-DPI and scale changes and restart/re-prompt behavior. DPR 1.5 and repeated process
-      starts passed; mixed-display, scale-change and explicit re-prompt checks pending; WGC has no
-      consent prompt on this host.
+- [ ] Check mixed-DPI and scale changes and restart/re-prompt behavior. DPR 1.5, repeated process
+      starts and saved-boundary reuse after restart/offline reopen passed; WGC has no consent
+      prompt. Mixed-display and runtime scale-change checks remain pending on this host.
 - [x] Keep the failed Qt display comparison recorded as non-qualified, never as a fallback.
       `--verify-qt-display` and `--verify-qt-display --per-shot` exited 1 on target-corner
       validation on 2026-12-29.
@@ -63,8 +68,12 @@ pending.
       device loss and partial WAV retention on each available platform. Observed 2026-12-29 on
       Windows with Arctis 7X+ and Logi C270 devices: selectable device recording, bounded level
       updates (all within 0-1, C270 non-zero), mono 16 kHz 16-bit PCM WAV, 2 s max-duration stop,
-      pause/resume excluded paused time, and explicit unavailable-device rejection. Device loss and
-      partial WAV retention remain pending (no physical unplug or admin device disable available).
+      pause/resume excluded paused time, and explicit unavailable-device rejection. With elevated
+      access, disabling the selected audio endpoint or USB composite device while recording did not
+      detach the active endpoint/stream (Qt kept the endpoint listed and the wait completed a full
+      60 s WAV); disabling the USB device while idle did drop it from Qt's input list. Added
+      `QMediaDevices::audioInputsChanged` monitoring to finalize with a device-loss error, but true
+      physical-unplug partial WAV retention remains pending on this host.
 - [x] Validate an already-available local model offline through the retained worker; confirm no
       automatic model download and explicit timeout/cancel/retry behavior. The small Whisper model
       was explicitly downloaded to a disposable cache under G4 authorization and transcribed a
@@ -93,25 +102,37 @@ pending.
 ## Startup, packaging and acceptance (gates G3, G4)
 
 - [ ] Stage and test the Windows portable/per-user package and the Linux AppDir/AppImage candidate
-      on clean accounts; record G3 before treating a package as supported. The Windows package was
-      staged and exercised from a space/non-ASCII path on the developer desktop (tray, second
-      launch, IPC, WGC capture, audio/multimedia plugins, packaged worker resolution, relocation,
-      safe shutdown and uninstall data preservation); clean-account Windows and Linux G3 checks
-      remain pending.
-- [ ] With G4 authorization (granted; an elevated Windows shell is available), verify opt-in/disable
-      startup, one mechanism per install, no microphone activation at sign-in, upgrade/relocation,
-      safe shutdown and uninstall preserving data. Second launch, relocation, safe shutdown and
-      uninstall data preservation were observed; native startup enable/disable and actual
-      sign-in/no-microphone observation remain pending because the legacy scheduled task could not
-      be disabled (Access Denied) and no clean account was accessible.
-- [ ] Disable the legacy recorder before native opt-in startup and regenerate native bindings. The
-      legacy `Playtest Recorder` scheduled task remains active because `Disable-ScheduledTask`
-      returned Access Denied (0x80070005) as a standard user; native bindings were regenerated
-      through Diagnostics for the developer and relocated package paths, but the elevated legacy
-      disable step remains pending.
+      on clean accounts; record G3 before treating a package as supported. On 2026-12-29 a clean
+      disposable local account (no existing Playtest Deck data) ran the staged package from a
+      space/non-ASCII path: tray launch without console, second launch activating the owner, CLI/
+      IPC, Diagnostics worker-script resolution and dependency check, real microphone dictation with
+      packaged-worker transcription, launcher generation and safe shutdown passed. WGC capture in
+      that alternate-credential logon session failed explicitly with E_OUTOFMEMORY
+      (`Windows Graphics Capture could not start...`) and the app stayed alive; WGC capture
+      including an exclusive-fullscreen game passed on the developer desktop. True interactive
+      clean-account capture/acceptance and Linux AppDir/AppImage G3 remain pending; the disposable
+      account and shared test data were removed after the checks.
+- [ ] With G4 authorization (granted; elevated Windows shell used), verify opt-in/disable startup,
+      one mechanism per install, no microphone activation at sign-in, upgrade/relocation, safe
+      shutdown and uninstall preserving data. The active legacy `Playtest Recorder` task was
+      disabled. On the clean account, Diagnostics enabled startup (single HKCU Run value
+      `PlaytestDeck` with `--tray`, no Startup-folder item), the stored command launched a hidden
+      tray app with no project, worker or recording, and Diagnostics disabled startup removing the
+      value; second launch, relocation, safe shutdown and uninstall data preservation were observed.
+      The literal interactive sign-in/logon event was not performed because it would end the active
+      agent session; actual sign-in/no-microphone observation remains pending.
+- [x] Disable the legacy recorder before native opt-in startup and regenerate native bindings.
+      Observed 2026-12-29: the elevated shell disabled the `Playtest Recorder` task (Ready to
+      Disabled); native bindings were regenerated through Diagnostics for developer, relocated and
+      clean-account package paths, and native startup was enabled/disabled with one mechanism on the
+      clean account.
 - [ ] Run the original final acceptance playtest, restart offline and repeat device/capture/worker
       failures; remove legacy web/Node code only after semantic parity and these observations pass.
-      Not run: clean disposable account access was unavailable and
-      `plans/PLAYTEST-DECK-QT-MIGRATION.md` was absent during the handoff; the plan is now restored.
-      Current-account capture, dictation, bug, retry and report checks passed, but the clean-account
-      five-entry acceptance and offline recovery remain pending and legacy code was not removed.
+      The original plan is restored, but a clean interactive account sign-in could not be performed
+      (the alternate-credential clean session fails WGC with E_OUTOFMEMORY). A developer-desktop dry
+      run with the staged package passed the five ordered entries (two-image note, standalone image,
+      annotated image with undo/redraw/save plus cancelled shot, two-segment interrupted/resumed
+      note, bug with image/comment/dictation take), all report links resolved, images were 900x520
+      crop bounds, no cancelled 004 file remained, and offline restart reopened the completed
+      session. Clean-account acceptance, microphone-disconnect recovery and external capture
+      revocation remain pending; legacy code was not removed.
