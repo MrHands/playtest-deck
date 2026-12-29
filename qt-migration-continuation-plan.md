@@ -34,9 +34,10 @@ probe paths are under `native/probe/`. Phase 1's probe, native tests and sanitiz
 exist. Windows development evidence uses Qt 6.11, not qualified Qt 6.8; Qt 6.8.x build/capture
 evidence, Linux, consent/revocation and game checks remain outstanding, so G1 is unresolved. No
 tray/session product or later phase is implemented. A 2026-12-29 gate re-check on the Bazzite KDE
-host found Qt 6.11.2 runtime only, no Qt 6.8.x kit and no `qt6-qtmultimedia-devel` package, so the
-native configure fails at `find_package(Qt6 Multimedia)`; section 1 and sections 2-10 remain
-blocked.
+host found Qt 6.11.2 runtime only and no `qt6-qtmultimedia-devel` package. The new Fedora 41
+`.devcontainer/` provides Qt 6.8.3; its configure/build, CTest and offscreen synthetic smoke pass
+(recorded in `docs/migration-status.md`). Desktop capture, portal, consent/revocation and game
+checks remain outstanding, so section 1 and sections 2-10 remain blocked.
 
 ### 1. Finish Phase 1 Qualification Before Product Expansion
 

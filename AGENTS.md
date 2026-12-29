@@ -50,6 +50,10 @@ Configure with the `dev` preset; it writes all generated build files and executa
 ignored `solution/` folder (for example `solution/native/playtest-deck-probe` and
 `solution/compile_commands.json`). Never commit or hand-edit that folder.
 
+On hosts without a Qt 6.8.x kit, use the `.devcontainer/` image (Fedora 41, Qt 6.8.3) with
+`podman run --rm --userns=keep-id --security-opt label=disable`; it provides build and synthetic
+checks only, not desktop qualification evidence.
+
 Use the matching compiler environment and provide Qt through `CMAKE_PREFIX_PATH`. The explicit
 `DECK_ALLOW_NEWER_QT` development override does not qualify Qt 6.8 support. CTest is offscreen and
 uses synthetic data; desktop verification is separate. Record observed commands and failures in the

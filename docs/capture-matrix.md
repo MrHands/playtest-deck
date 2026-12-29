@@ -8,11 +8,11 @@ product work until the supported mode meets the exit criteria. No continuous vid
 
 ## Hosts
 
-| Host          | OS / compositor                           | Toolchain             | Scaling                                    | Evidence                                                                |
-| ------------- | ----------------------------------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
-| Local Windows | Windows 10, build 19045 / DWM             | MSVC 19.38, Qt 6.11.0 | DPR 1.5; 3840x2160 display, 960x540 target | Native window/display and hidden-probe checks passed; Qt 6.8.x untested |
-| Bazzite       | Unavailable / KDE Plasma Wayland intended | Qt 6.8.x intended     | Not observed                               | Physical checks pending                                                 |
-| Fedora KDE    | Unavailable / KDE Plasma Wayland intended | Qt 6.8.x intended     | Not observed                               | Secondary coverage pending                                              |
+| Host                    | OS / compositor                                           | Toolchain             | Scaling                                    | Evidence                                                                                                                                   |
+| ----------------------- | --------------------------------------------------------- | --------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local Windows           | Windows 10, build 19045 / DWM                             | MSVC 19.38, Qt 6.11.0 | DPR 1.5; 3840x2160 display, 960x540 target | Native window/display and hidden-probe checks passed with Qt 6.11; Qt 6.8.x checks pending                                                 |
+| Bazzite (dev container) | Bazzite 45 host / KDE Plasma Wayland; Fedora 41 container | GCC 14.3.1, Qt 6.8.3  | Not observed                               | Qt 6.8.3 build, CTest 2/2, offscreen synthetic smoke and Wayland platform launch passed; desktop capture, portal and device checks pending |
+| Fedora KDE              | Unavailable / KDE Plasma Wayland intended                 | Qt 6.8.x intended     | Not observed                               | Secondary coverage pending                                                                                                                 |
 
 ## Candidate Backends
 
@@ -117,6 +117,24 @@ monitor, validate its known source-pixel location, and write no desktop files.
 hide/capture/preview/save path, using only generated pixels and temporary output. Adding
 `--close-target`, `--resize-target` or `--minimize-target` to that smoke command is an intentional
 negative test: expected exit code 1, an explicit source-loss/size error, and no final image saved.
+
+### Windows Qt 6.8.x handoff
+
+Install a Qt 6.8.x MSVC 2022 x64 kit with Multimedia on the Windows handoff machine; the existing Qt
+6.11 kit is unqualified. Use an MSVC 2022 developer terminal and configure without
+`DECK_ALLOW_NEWER_QT`:
+
+```sh
+cmake --preset dev -DCMAKE_PREFIX_PATH=C:/Qt/6.8.x/msvc2022_64
+cmake --build --preset dev
+ctest --preset dev --output-on-failure
+```
+
+Run the Windows automated checks from `solution\native\playtest-deck-probe.exe` and record the Qt
+6.8.x version and results in the tables above. Complete the manual permission or sharing-indicator,
+revocation, exclusive-fullscreen game, unplugged-display, mixed-DPI and restart observations;
+synthetic CTest and generated-target commands do not satisfy those rows. Keep `--verify-qt-display`
+non-qualified if target-corner validation still fails.
 
 ## Source Evidence
 

@@ -2,8 +2,9 @@
 
 ## Phase 1: Capture Probe
 
-Status: Phase 1 implementation and structural cleanup delivered; desktop qualification remains open
-for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in scope; G1 is unresolved.
+Status: Phase 1 implementation and structural cleanup delivered; Qt 6.8.3 build and offscreen
+synthetic checks pass in the Fedora 41 dev container. Desktop qualification remains open for
+Windows, Bazzite and Fedora. Stop here. No later phase is in scope; G1 is unresolved.
 
 ## Baseline
 
@@ -135,6 +136,37 @@ Complete command outputs were saved in the OS temp directory under
 - These are unqualified Qt 6.11 development observations, not Qt 6.8 qualification. G1 remains open;
   continuation plan section 1 and later product phases remain blocked or unimplemented.
 
+## Observed Verification In The Qt 6.8 Dev Container
+
+The Fedora 41 image in `.devcontainer/` provides Qt 6.8.3 for the Bazzite host, which has Qt 6.11.2
+runtime only and no Qt Multimedia development package.
+
+- Image contents: `qt6-qtbase-devel` 6.8.3-2.fc41, `qt6-qtmultimedia-devel` 6.8.3-1.fc41,
+  `qt6-qtwayland` 6.8.3-1.fc41, GCC 14.3.1, CMake 3.30.8, Ninja, clang-format and clang-tidy 19.1.7,
+  Node.js 22.21.1, npm, `ffmpeg-free` 7.1.2, `pipewire-libs`, Mesa drivers and DejaVu fonts.
+- `podman build -t localhost/playtest-deck-dev:qt68 .devcontainer`: passed.
+- In the container
+  (`podman run --rm --userns=keep-id --security-opt label=disable -v "$PWD":/workspace -w /workspace localhost/playtest-deck-dev:qt68 ...`):
+  `npm install`: up to date; `npm run lint`: passed; `npm test`: 10 passed, 0 failed, 0 skipped.
+- `cmake --preset dev`: configured against Qt 6.8.3 without `DECK_ALLOW_NEWER_QT`;
+  `cmake --build --preset dev`: built 23 steps; `ctest --preset dev --output-on-failure`: 2/2 passed
+  (`capture-core` 0.12 s, `probe-synthetic` 3.51 s).
+- `QT_QPA_PLATFORM=offscreen solution/native/playtest-deck-probe --smoke-test`: exit 0;
+  `hiddenProbe=true`, `synthetic=true`, `fileWritesVerified=true`; ten frames with
+  `commandToFrameMs` 291-303 ms and `sourceAgeUs=-1`.
+- clang-format 19.1.7 `--dry-run --Werror` over all native `.cpp`/`.hpp` files: passed. clang-tidy
+  19.1.7 with the generated compile database over the 8 Linux translation units: no project naming
+  violations (1,412 dependency warnings suppressed); Windows-only sources are not built on Linux.
+- A Wayland platform launch check from the container (`QT_QPA_PLATFORM=wayland`, host
+  `XDG_RUNTIME_DIR`, Wayland socket and D-Bus mounted; generated `--pattern` window) was killed by a
+  3 s timeout with no Qt platform errors. No portal capture, authorization or revocation was
+  exercised.
+
+These are Qt 6.8.3 build and synthetic/offscreen results only. They do not qualify desktop capture,
+portal consent or revocation, real source loss/geometry, exclusive-fullscreen games, mixed DPI,
+physical microphones or Windows WGC. G1 remains unresolved until `docs/capture-matrix.md` records
+that evidence.
+
 ## Decisions And Boundaries
 
 - Keep the Node/web recorder untouched and usable. Do not open or recover real recordings.
@@ -158,13 +190,17 @@ Complete command outputs were saved in the OS temp directory under
   tokens. Keep that prototype restricted to one explicitly selected display. A direct portal adapter
   would be needed for stricter source identity, window selection and restoration; do not implement
   it or advance phases without the remaining platform evidence.
-- No Qt 6.8 binary, Bazzite or Fedora desktop was available. Their builds, ten-capture runs,
-  permission prompts, revocation/re-prompt behaviour and device checks remain pending, not passed.
+- Qt 6.8.3 is now available only through the Fedora 41 dev container for synthetic and platform
+  launch checks. Bazzite KDE Wayland desktop capture, portal consent/revocation and ten-frame checks
+  remain pending; Windows has no Qt 6.8.x kit yet, and Fedora desktop coverage remains pending. None
+  of these are qualified by headless runs.
 
 ## Next Concrete Task
 
-Run the documented dev configure/build/CTest with Qt 6.8.x, then run the capture-matrix procedure on
-available desktops, including Bazzite KDE Wayland. Complete the remaining Windows consent/revocation
-and game checks. Record the evidence and resolve G1 before starting continuation section 4 or any
-later product phase. Do not start Phase 2 on the basis of the newer-Qt Windows development results
-alone.
+Run the documented capture-matrix procedure on available desktops using Qt 6.8.x: Bazzite KDE
+Wayland from the dev container (portal dialogs, source selection, permission release, ten changing
+frames, known rectangle, source loss and DPI checks), and Windows on the handoff machine after
+installing a Qt 6.8.x MSVC 2022 kit with Multimedia. Complete the manual consent/revocation,
+exclusive-fullscreen game, unplugged-display, mixed-DPI and restart checks, record the results in
+`docs/capture-matrix.md`, and resolve G1 before starting Phase 2. Do not use the Qt 6.11 development
+override as qualification.

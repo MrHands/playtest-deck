@@ -122,6 +122,23 @@ Windows 10 SDK including C++/WinRT. Set `CMAKE_PREFIX_PATH` to your Qt kit; keep
 tracked presets. On Wayland use Qt's FFmpeg multimedia backend with PipeWire and the KDE ScreenCast
 desktop portal available in the same graphical session.
 
+On hosts without a Qt 6.8.x kit, `.devcontainer/` builds Fedora 41 with Qt 6.8.3 (Core, Gui,
+Widgets, Multimedia, Concurrent and Test), CMake, Ninja, clang-format/clang-tidy 19, Node.js and
+FFmpeg. With rootless Podman on Bazzite:
+
+```sh
+podman build -t localhost/playtest-deck-dev:qt68 .devcontainer
+podman run --rm --userns=keep-id --security-opt label=disable -v "$PWD":/workspace -w /workspace \
+  localhost/playtest-deck-dev:qt68 bash -lc \
+  'npm install && cmake --preset dev && cmake --build --preset dev && ctest --preset dev --output-on-failure'
+```
+
+For an interactive Wayland run, add
+`-e XDG_RUNTIME_DIR -e WAYLAND_DISPLAY -e DBUS_SESSION_BUS_ADDRESS -e QT_QPA_PLATFORM=wayland`,
+`-v "$XDG_RUNTIME_DIR:$XDG_RUNTIME_DIR"` and `--device /dev/dri`. The container supplies build and
+synthetic evidence, not desktop capture qualification; portal permissions and manual checks still
+run in the real graphical session.
+
 The native code is split into explicit projects: `deck-core` (`native/core/`), `deck-test-support`
 (`native/testsupport/`), `deck-platform-windows` (`native/platform/windows/`, Windows only),
 `deck-capture` (`native/capture/`), `playtest-deck-probe` (`native/probe/`) and `capture-tests`
