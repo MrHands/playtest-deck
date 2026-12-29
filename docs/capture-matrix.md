@@ -84,7 +84,7 @@ A Qt 6.8.3 MSVC 2022 kit (Core, Gui, Widgets, Multimedia, Test) was installed lo
 `C:/SDK/Qt/6.8.3/msvc2022_64`. Configure and build used the `dev` preset without
 `DECK_ALLOW_NEWER_QT`; CTest passed 2/2 with the kit `bin` on `PATH`. Interactive commands ran on
 the same Windows desktop with generated targets and temporary output only. Complete outputs were
-saved under `C:/Users/Quinten/AppData/Local/Temp/kilo/qt68-evidence/`.
+saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 
 | Command                                                              | Qt    | Result                                                                                                                              |
 | -------------------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------------------------------------------------- |

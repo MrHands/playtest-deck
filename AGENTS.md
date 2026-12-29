@@ -10,6 +10,8 @@
 - Build beside the existing Node/web application in `native/`. Keep legacy commands runnable until
   the parity/retirement gate passes.
 - Never open or recover real sessions from a probe or test. Use temporary output directories.
+- Never record user-specific home or profile paths in files, docs or test output; use environment
+  variables such as `%USERPROFILE%`, `%LOCALAPPDATA%` or `%TEMP%` instead.
 - Preserve pre-existing changes and recordings. Do not install system components, change login
   settings, publish or commit without authorization.
 - The intended application is a tray-resident process in the logged-in graphical session, not a

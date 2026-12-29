@@ -104,7 +104,7 @@ hosts.
 
 Planning started at clean commit `736ce5e`; cleanup execution started at clean commit `bef9a1a`.
 Complete command outputs were saved in the OS temp directory under
-`C:/Users/Quinten/AppData/Local/Temp/kilo/qt-migration-exec-*`.
+`%USERPROFILE%/AppData/Local/Temp/kilo/qt-migration-exec-*`.
 
 - Check-only baseline: `npm run lint` passed and clang-format 19.1.5 `--dry-run --Werror` over the
   ten native `.cpp`/`.hpp` files passed with empty output.
@@ -176,7 +176,7 @@ physical microphones or Windows WGC.
 
 The continuation execution installed a local Qt 6.8.3 MSVC 2022 x64 kit with Multimedia at
 `C:/SDK/Qt/6.8.3/msvc2022_64` and used it without `DECK_ALLOW_NEWER_QT`. Complete command outputs
-were saved under `C:/Users/Quinten/AppData/Local/Temp/kilo/qt68-evidence/`.
+were saved under `%USERPROFILE%/AppData/Local/Temp/kilo/qt68-evidence/`.
 
 - `cmake --preset dev -DCMAKE_PREFIX_PATH=C:/SDK/Qt/6.8.3/msvc2022_64`: configured successfully;
   `cmake --build --preset dev`: built all targets and deployed Qt 6.8.3 runtime beside the probe.
