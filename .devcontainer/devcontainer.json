@@ -4,5 +4,18 @@
 	"containerUser": "root",
 	"remoteUser": "root",
 	"updateRemoteUserUID": false,
-	"runArgs": ["--security-opt", "label=disable"]
+	"runArgs": ["--security-opt", "label=disable"],
+	"mounts": [
+		"source=${localEnv:HOME}/.config/kilo,target=/root/.config/kilo,type=bind",
+		"source=${localEnv:HOME}/.local/share/kilo/auth.json,target=/root/.local/share/kilo/auth.json,type=bind"
+	],
+	"customizations": {
+		"vscode": {
+			"extensions": ["kilocode.kilo-code"],
+			"settings": {
+				"kilo-code.new.agentWorkStyle": "skipped",
+				"kilo-code.new.autoApprove.enabled": true
+			}
+		}
+	}
 }

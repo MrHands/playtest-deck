@@ -139,7 +139,8 @@ For an interactive Wayland run, add
 synthetic evidence, not desktop capture qualification; portal permissions and manual checks still
 run in the real graphical session. VS Code's Dev Containers extension can open `.devcontainer/`; on
 rootless Podman its root container user maps to the host user and `runArgs` disable SELinux label
-separation.
+separation. The container installs Kilo Code, passes the host `kilo-code.new.*` settings and mounts
+the host `~/.config/kilo` directory and `~/.local/share/kilo/auth.json`.
 
 The native code is split into explicit projects: `deck-core` (`native/core/`), `deck-test-support`
 (`native/testsupport/`), `deck-platform-windows` (`native/platform/windows/`, Windows only),
