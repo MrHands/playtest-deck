@@ -6,6 +6,7 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         dejavu-sans-fonts \
         ffmpeg-free \
         gcc-c++ \
+        gh \
         git \
         mesa-dri-drivers \
         ninja-build \
