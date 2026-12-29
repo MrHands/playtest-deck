@@ -421,6 +421,48 @@ recordings were opened or changed.
 - Physical MiraBox sequence remains pending: no MiraBox/StreamDock HID/USB device was present in PnP
   (the StreamDock software directory exists, but device support was not inferred from it).
 
+### Section 3: Packaging, Startup Precondition And Retirement Gate
+
+- `cmake --build --preset dev --target package-windows` staged `solution/package/windows/` with
+  `bin/playtest-deck.exe`, `bin/playtest-deck-cli.exe`, `bin/playtest-deck-launcher.exe`, deployed
+  Qt runtime/plugins (`platforms/qwindowsd.dll`, `multimedia/ffmpeg`, `multimedia/windows`) and
+  `share/playtest-deck/worker.py` plus `requirements.txt`. The packaged worker matched the
+  repository worker after the UTF-8 fix.
+- A copy in a temporary path containing spaces and non-ASCII characters was launched with `--tray`
+  and Qt removed from `PATH`: the process stayed hidden, packaged CLI `status`/`start`/`screenshot`
+  and real-microphone `dictate` worked from another working directory, and a WGC capture of the
+  framed pattern target saved a 962x586 PNG. `Diagnostics` listed the packaged
+  `../share/playtest-deck/worker.py` as present, enumerated the Multimedia audio inputs and reported
+  a successful offline worker check; the real worker process command line resolved to the packaged
+  share worker path.
+- A second package launch activated the live owner: the second process exited, exactly one app
+  process remained and the foreground window became Playtest Deck. Tray/CLI/IPC and capture plugin
+  paths worked without Qt on `PATH`.
+- `Diagnostics` **Generate MiraBox launchers** generated 8 wrappers in the temp config data
+  directory pointing at the packaged `playtest-deck-launcher.exe`; the UTF-8 `buttons.tsv` and
+  wrappers were exercised from a separate non-ASCII working directory.
+- Safe shutdown via the window `Quit` action exited the process, finalized the active session as
+  `complete` and preserved its JSON, audio and screenshot files. Moving the package folder to
+  another space/non-ASCII path and launching it with the same external config/data preserved the
+  session; `Diagnostics` resolved the relocated share worker and regenerated wrappers pointing at
+  the relocated launcher. Deleting the package folder (uninstall equivalent) left the external
+  config/session data intact and readable; no user recordings were touched.
+- Clean-account G3 remains pending: another local account exists but no credentials/session access
+  were available in this standard-user session, so the Windows package was only exercised on the
+  developer desktop. The Linux AppDir/AppImage G3 check remains pending for a Linux desktop agent.
+- Opt-in startup (G4): the pre-existing legacy `Playtest Recorder` scheduled task was active at
+  logon (pointing at the old `deck-redirect` checkout with the legacy `npm run playtest:start`
+  action). The handoff requires disabling the legacy recorder before enabling native opt-in startup
+  so one mechanism exists per install. `Disable-ScheduledTask` failed with Access Denied
+  (0x80070005) as a standard user, so the native
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PlaytestDeck` value was not enabled and no
+  login setting was changed; doing so would have created two startup mechanisms. Native startup
+  enable/disable, the one-mechanism sign-in check and no-microphone-at- sign-in observation remain
+  pending on a disposable/authorized account. Native bindings were regenerated through `Diagnostics`
+  for the developer and relocated package paths.
+- Legacy retirement has not started: semantic parity, the final acceptance playtest and the gate
+  remain incomplete; `web/`, the Node controls/launchers and the legacy recorder task are untouched.
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks

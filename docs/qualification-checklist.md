@@ -72,10 +72,20 @@ fake-device output. The Windows-side execution procedure is in
 ## Startup, packaging and acceptance (gates G3, G4)
 
 - [ ] Stage and test the Windows portable/per-user package and the Linux AppDir/AppImage candidate
-      on clean accounts; record G3 before treating a package as supported.
+      on clean accounts; record G3 before treating a package as supported. The Windows package was
+      staged and exercised from a space/non-ASCII path on the developer desktop (tray, second
+      launch, IPC, WGC capture, audio/multimedia plugins, packaged worker resolution, relocation,
+      safe shutdown and uninstall data preservation); clean-account Windows and Linux G3 checks
+      remain pending.
 - [ ] With separate authorization (G4), verify opt-in/disable startup, one mechanism per install, no
       microphone activation at sign-in, upgrade/relocation, safe shutdown and uninstall preserving
-      data.
-- [ ] Disable the legacy recorder before native opt-in startup and regenerate native bindings.
+      data. Second launch, relocation, safe shutdown and uninstall data preservation were observed;
+      native startup enable/disable and actual sign-in/no-microphone observation remain pending
+      because the legacy scheduled task could not be disabled (Access Denied) and no clean account
+      was accessible.
+- [ ] Disable the legacy recorder before native opt-in startup and regenerate native bindings. The
+      legacy `Playtest Recorder` scheduled task remains active because `Disable-ScheduledTask`
+      returned Access Denied (0x80070005); native bindings were regenerated through Diagnostics for
+      the developer and relocated package paths, but the legacy disable step remains blocked.
 - [ ] Run the original final acceptance playtest, restart offline and repeat device/capture/worker
       failures; remove legacy web/Node code only after semantic parity and these observations pass.

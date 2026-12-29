@@ -167,8 +167,10 @@ deterministic test pattern, `FakeCaptureBackend`, `fakeworker.py`), `deck-ui` (`
 `-DDECK_BUILD_DEV_PROBE=OFF`) and the Qt Test executables under `native/tests/`. Shipping targets do
 not link probe/test-support; `-DBUILD_TESTING=OFF` configure and build without Qt Test.
 `native/deploy/` stages Windows portable/per-user and Linux AppDir/AppImage candidates
-(`package-windows`/`package-linux` targets); clean-account package validation (gate G3) and actual
-installation/startup changes (gate G4) remain pending.
+(`package-windows`/`package-linux` targets). The Windows package was staged and exercised from a
+temporary space/non-ASCII path on the developer desktop (tray, second launch, IPC, capture, audio,
+packaged worker, relocation, safe shutdown and uninstall data preservation); clean-account package
+validation (gate G3) and actual installation/startup changes (gate G4) remain pending.
 
 ```sh
 cmake --preset dev -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/msvc2022_64
