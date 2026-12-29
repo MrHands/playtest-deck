@@ -89,3 +89,7 @@ fake-device output. The Windows-side execution procedure is in
       the developer and relocated package paths, but the legacy disable step remains blocked.
 - [ ] Run the original final acceptance playtest, restart offline and repeat device/capture/worker
       failures; remove legacy web/Node code only after semantic parity and these observations pass.
+      Not run: clean disposable account access was unavailable and `PLAYTEST-DECK-QT-MIGRATION.md`
+      is missing from this checkout/history; current-account capture, dictation, bug, retry and
+      report checks passed, but the five-entry press-order acceptance and clean offline recovery
+      remain pending and legacy code was not removed.

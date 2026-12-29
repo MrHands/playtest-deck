@@ -457,27 +457,51 @@ recordings were opened or changed.
   (0x80070005) as a standard user, so the native
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PlaytestDeck` value was not enabled and no
   login setting was changed; doing so would have created two startup mechanisms. Native startup
-  enable/disable, the one-mechanism sign-in check and no-microphone-at- sign-in observation remain
+  enable/disable, the one-mechanism sign-in check and no-microphone-at-sign-in observation remain
   pending on a disposable/authorized account. Native bindings were regenerated through `Diagnostics`
   for the developer and relocated package paths.
 - Legacy retirement has not started: semantic parity, the final acceptance playtest and the gate
   remain incomplete; `web/`, the Node controls/launchers and the legacy recorder task are untouched.
 
+### Section 4: Final Acceptance And Handoff
+
+- Final acceptance playtest not run: a clean disposable account was unavailable (standard-user
+  session; the other local account was not accessible without credentials) and the referenced
+  `PLAYTEST-DECK-QT-MIGRATION.md` is absent from this checkout and reachable history. The handoff
+  requires asking for that plan if its detailed script is needed. Current-account checks (dictation
+  and offline transcription, framed WGC capture, source-picker cancel, bug save, retry, end/report
+  and package relocation) passed, but the five-entry press-order acceptance, annotated image,
+  interrupted/resumed note and clean offline restart/recovery were not observed; no acceptance pass
+  is claimed and legacy retirement stays blocked.
+- `README.md`, this status file and `docs/qualification-checklist.md` now record the observed
+  developer-desktop results and the remaining gates. The continuation plan was trimmed to remaining
+  work rather than deleted; the original migration reference is retained.
+- Final verification after the handoff changes: `npm run lint`, `npm test` (12/12),
+  `cmake --build --preset dev`, `ctest --preset dev --output-on-failure` (10/10), clang-format
+  19.1.5 `--dry-run --Werror` on the changed native files and `git diff --check` all passed.
+
 ## Remaining Gates And Pending Evidence
 
-- Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks
-  remain pending; Bazzite/Fedora portal capture and gate G2 remain pending. No production Wayland
-  window/portal capability is advertised.
-- Real microphone/model validation, physical MiraBox testing, clean-account package testing (G3) and
-  actual install/startup/model-download/signing/publication authorization (G4) remain pending. The
-  deploy scripts stage app directories/packages only; no installer was run and no login setting or
-  system component was changed.
-- Legacy web/Node retirement has not started; `npm test` and the old recorder remain runnable as
-  required until the final acceptance playtest and parity/retirement gate pass.
+- Manual Windows capture rows still pending: external sharing revocation, exclusive-fullscreen game,
+  unplug/reconnect display, mixed-DPI/scale changes and explicit restart/re-prompt; the Qt display
+  comparison remains non-qualified. Bazzite/Fedora desktop capture and gate G2 remain pending on
+  Linux.
+- Real audio device-loss/partial WAV retention and the physical MiraBox sequence remain pending (no
+  unplug/admin device disable, no MiraBox device). Offline model/worker, CLI/launcher/non-ASCII,
+  request-id/focus/shortcut and developer-desktop package checks are recorded above; clean-account
+  Windows/Linux package validation (G3) remains pending.
+- G4 startup: the legacy `Playtest Recorder` task remains active because disable was denied; native
+  startup enable/disable, one-mechanism sign-in and no-microphone-at-sign-in checks remain pending
+  on an authorized/clean account. Explicit disposable-cache model acquisition and native bindings
+  regeneration were performed; no login setting or system component was changed.
+- Legacy web/Node retirement has not started; `npm test` and the legacy recorder remain runnable
+  until semantic parity, the final acceptance playtest and the parity/retirement gate pass.
 
 ## Next Concrete Task
 
-Work through `docs/qualification-checklist.md` on available user-assisted Windows and Bazzite/Fedora
-desktops: capture manual matrix rows, resolve G2 for Wayland, validate real audio/model and MiraBox,
-then evaluate the Windows/Linux package candidate on clean accounts (G3) before any G4-authorized
-startup installation or legacy retirement. Do not claim pending rows from synthetic/headless tests.
+On an authorized/clean Windows account (with permission to disable the legacy `Playtest Recorder`
+task) and physical MiraBox/microphone hardware: complete the remaining manual capture rows,
+device-loss WAV retention and startup G4 checks, then obtain `PLAYTEST-DECK-QT-MIGRATION.md` and run
+the clean-account five-entry final acceptance playtest with offline restart/recovery. On a Linux KDE
+Wayland desktop, complete G2/G3 and startup checks. Do not claim pending rows from
+synthetic/headless or developer-desktop tests, and do not remove legacy code until those gates pass.
