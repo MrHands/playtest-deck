@@ -24,4 +24,19 @@ if(MSVC)
 endif()
 if(WIN32)
     target_compile_definitions(playtest-deck-probe PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    if(TARGET Qt6::windeployqt)
+        add_custom_command(
+            TARGET playtest-deck-probe
+            POST_BUILD
+            COMMAND
+                "$<TARGET_FILE:Qt6::windeployqt>"
+                --no-translations
+                "$<IF:$<CONFIG:Debug>,--debug,--release>"
+                --include-plugins
+                qoffscreen
+                "$<TARGET_FILE:playtest-deck-probe>"
+            COMMENT "Deploying Qt runtime next to playtest-deck-probe"
+            VERBATIM
+        )
+    endif()
 endif()

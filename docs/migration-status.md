@@ -128,6 +128,10 @@ Complete command outputs were saved in the OS temp directory under
   `--verify-qt-display` with and without `--per-shot` failed target-corner validation as before and
   remains non-qualified; `--smoke-wgc --close-target`, `--resize-target` and `--minimize-target`
   exited 1 with explicit loss/size errors and no final image.
+- Windows probe builds now run `Qt6::windeployqt` as a post-build step (`--debug` for Debug
+  configurations, `--release` otherwise, with the `qoffscreen` platform plugin). This was verified
+  in the Ninja dev tree and the local Visual Studio `solution/` tree: Debug and Release deployment
+  completed beside the executable and `--smoke-test` passed with Qt removed from `PATH`.
 - These are unqualified Qt 6.11 development observations, not Qt 6.8 qualification. G1 remains open;
   continuation plan section 1 and later product phases remain blocked or unimplemented.
 
