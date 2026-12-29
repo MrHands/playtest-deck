@@ -9,6 +9,7 @@
 	"workspaceFolder": "${localWorkspaceFolder}",
 	"mounts": [
 		"source=${localEnv:HOME}/.config/kilo,target=/root/.config/kilo,type=bind",
+		"source=${localEnv:HOME}/.config/kilo/skills,target=/root/.config/kilo/skills,type=bind",
 		"source=${localEnv:HOME}/.kilo,target=/root/.kilo,type=bind",
 		"source=${localEnv:HOME}/.opencode,target=/root/.opencode,type=bind",
 		"source=${localEnv:HOME}/.local/share/kilo,target=/root/.local/share/kilo,type=bind",
