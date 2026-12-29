@@ -39,17 +39,35 @@ fake-device output. The Windows-side execution procedure is in
 ## Audio and transcription
 
 - [ ] Validate a selectable real microphone, bounded level updates, max-duration stop, pause/resume,
-      device loss and partial WAV retention on each available platform.
-- [ ] Validate an already-available local model offline through the retained worker; confirm no
-      automatic model download and explicit timeout/cancel/retry behavior.
+      device loss and partial WAV retention on each available platform. Observed 2026-12-29 on
+      Windows with Arctis 7X+ and Logi C270 devices: selectable device recording, bounded level
+      updates (all within 0-1, C270 non-zero), mono 16 kHz 16-bit PCM WAV, 2 s max-duration stop,
+      pause/resume excluded paused time, and explicit unavailable-device rejection. Device loss and
+      partial WAV retention remain pending (no physical unplug or admin device disable available).
+- [x] Validate an already-available local model offline through the retained worker; confirm no
+      automatic model download and explicit timeout/cancel/retry behavior. The small Whisper model
+      was explicitly downloaded to a disposable cache under G4 authorization and transcribed a
+      speech WAV offline through the worker and `WorkerAdapter` with explicit segments; empty cache
+      failed offline without downloading; timeout, cancel, retry and retained failed-take audio were
+      observed.
 
 ## CLI, launchers and shortcuts
 
-- [ ] Invoke CLI/launchers from another working directory and from paths with spaces/non-ASCII.
-- [ ] Verify repeated transport retries keep the request id while distinct presses stay serialized.
-- [ ] Verify capture commands do not steal focus while Show and Report Bug deliberately can.
-- [ ] Test denied/unavailable global shortcut bindings and confirm the CLI remains usable.
-- [ ] Run the physical MiraBox sequence with a configured project and record device results.
+- [x] Invoke CLI/launchers from another working directory and from paths with spaces/non-ASCII.
+      Observed with Windows CLI, packaged CLI and generated wrappers; fixed `worker.py` UTF-8 stdin
+      handling for non-ASCII audio paths.
+- [x] Verify repeated transport retries keep the request id while distinct presses stay serialized.
+      Repeated `press-a` returned stale without changing recording; distinct `press-b` stopped and
+      committed the entry.
+- [x] Verify capture commands do not steal focus while Show and Report Bug deliberately can.
+      Foreground checks: screenshot left the target focused; show and bug moved focus to Playtest
+      Deck and the Report bug dialog.
+- [x] Test denied/unavailable global shortcut bindings and confirm the CLI remains usable. An
+      externally held hotkey produced the already-registered/denied error and an unsupported
+      sequence produced the modifier/key error; CLI status still succeeded.
+- [ ] Run the physical MiraBox sequence with a configured project and record device results. No
+      MiraBox/StreamDock USB device was present; native launchers/`buttons.tsv` were generated and
+      exercised instead, but the physical sequence remains pending.
 
 ## Startup, packaging and acceptance (gates G3, G4)
 

@@ -371,6 +371,56 @@ the local Qt 6.8.3 MSVC 2022 kit. Logs were saved under `%TEMP%\kilo\qt68-eviden
   reconnect, mixed-DPI/runtime scale changes and explicit restart/re-prompt checks. Wayland/Bazzite
   and Fedora desktop capture, portal consent and gate G2 remain pending on a Linux desktop.
 
+### Section 2: Real Audio, Model, CLI, Launchers And Shortcuts
+
+All product checks used a temporary native config/data directory under `%TEMP%`; no real legacy
+recordings were opened or changed.
+
+- Real audio through a temporary Qt helper linked against `deck-audio` and through the product app:
+  selectable physical inputs (Arctis 7X+ and Logi C270) recorded mono 16 kHz 16-bit PCM WAV files.
+  The 3 s Arctis sample was 95,724 bytes (2.99 s audio), level updates were bounded (0-1) and 53
+  level events were delivered; the C270 sample produced non-zero bounded levels (0.0006-0.0027,
+  bounding box respected). A 2 s maximum-duration run auto-stopped at 2142 ms wall time with 1.98 s
+  of audio. A 4 s run paused for 1 s produced 2.98 s of audio and reported pause/resume changes. An
+  unavailable device was rejected with `Selected microphone is unavailable` and no file.
+- Device loss with partial WAV retention remains pending: the host is a standard-user session and no
+  physical microphone unplug or admin device disable was available.
+- Local model and worker: a disposable Python 3.12 virtual environment installed
+  `playtest/requirements.txt`, and the small Whisper model was explicitly downloaded to a disposable
+  cache under the handoff's G4 authorization. With `HF_HUB_OFFLINE=1` and that cache, the retained
+  `playtest/worker.py` and `WorkerAdapter` transcribed a TTS speech WAV offline with an explicit
+  segment list and exact text. With an empty disposable cache the worker exited 1 with
+  `LocalEntryNotFoundError` and did not download anything. Through `WorkerAdapter`, timeout produced
+  `Transcription timed out` in 502 ms and cancel produced `Transcription cancelled` in 311 ms, both
+  stopping the process.
+- Product retry and failure retention: with the disposable model cache temporarily moved aside, a
+  dictated take failed transcription while keeping its WAV; after restoring the cache,
+  `playtest-deck-cli retry demo 2026-12-29-001 005` succeeded and the session reported zero
+  failures.
+- Fixed `playtest/worker.py` to read NDJSON stdin as UTF-8 and report stderr as UTF-8; before the
+  fix an audio path containing non-ASCII characters was decoded as the Windows locale code page,
+  reported as a missing file, and failed transcription.
+- CLI, launchers and IPC from another working directory with spaces, non-ASCII characters and a
+  non-ASCII config path: `status`, `start demo`, `dictate`, `screenshot`, `positive`, `bug`, `end`,
+  `report`, `retry`, `show` and `hide` all executed through the real app; `screenshot` saved a
+  962x586 framed-target PNG, `end`/`report` wrote `REPORT.md` and `observations.jsonl`, and a saved
+  bug entry contained its comments and image. Repeated request id `press-a` on `positive` returned
+  `stale: true` without changing the recording; distinct `press-b` stopped and committed the entry.
+- Focus: with the pattern target foregrounded, `screenshot` left that target foregrounded; `show`
+  focused the Playtest Deck window; `bug` focused the `Report bug - Playtest Deck` dialog. Report
+  Bug fields were filled and saved via Windows UI Automation; the bug observation committed with its
+  image and comments.
+- `Diagnostics` **Generate MiraBox launchers** generated 8 wrappers, icons and `buttons.tsv` with
+  the Windows no-console `playtest-deck-launcher.exe`. `buttons.tsv` encoded the non-ASCII paths as
+  UTF-8; generated `.sh` wrappers were executed from another working directory through Git Bash and
+  `playtest-deck-launcher.exe capture` was exercised directly; the launcher target is the Windows
+  no-console executable and the capture did not change foreground focus.
+- `ShortcutManager` on the desktop: a valid sequence registered normally; an externally held
+  `Ctrl+Alt+Shift+F12` returned the already-registered/denied error; an unsupported `Ctrl`/`F12`
+  sequence returned the modifier/key error; CLI `status` remained accepted throughout.
+- Physical MiraBox sequence remains pending: no MiraBox/StreamDock HID/USB device was present in PnP
+  (the StreamDock software directory exists, but device support was not inferred from it).
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks

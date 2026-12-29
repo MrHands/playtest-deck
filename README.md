@@ -119,9 +119,12 @@ in `native/` now provides the tray shell, serialized session controller and sche
 project-specific capture boundaries and selectors, audio/worker transcription queue, freehand
 drawing, capture-first bug dialog with field-bound dictation, CLI and launch helpers, global
 shortcut status, review window, portable reports, diagnostics and opt-in startup management.
-Physical capture/microphone/MiraBox/clean-account checks remain pending in
-[the qualification checklist](docs/qualification-checklist.md); unsupported Wayland portal paths
-stay disabled and no pending platform support is claimed.
+Observed on the 2026-12-29 Windows developer desktop: real selectable microphones, offline local
+model transcription, CLI/launcher/non-ASCII paths, source-picker cancellation and framed-target WGC
+capture were exercised with temporary data; device-loss/partial WAV retention, physical MiraBox,
+manual capture rows, clean-account package/startup checks and the final acceptance playtest remain
+pending in [the qualification checklist](docs/qualification-checklist.md); unsupported Wayland
+portal paths stay disabled and no pending platform support is claimed.
 
 Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
 Multimedia, Concurrent, Network and Test. On Windows run in an x64 MSVC 2022 developer terminal with
