@@ -9,3 +9,10 @@ in the app). No login startup is enabled by this folder; opt in from
 Diagnostics and disable the legacy recorder first. Data lives in the current
 user's standard application data directory, separate from any installation
 folder.
+
+MiraBox setup: install and launch StreamDock, connect the MiraBox, configure
+projects in Playtest Deck, then run:
+  powershell -NoProfile -ExecutionPolicy Bypass -File install-mirabox.ps1
+This installs/updates the "Playtest Deck" StreamDock profile for the connected
+device and makes it active. Pass -Project <id> when Playtest Deck has multiple
+projects, or -NoActivate to install without changing the active profile.

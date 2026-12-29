@@ -59,6 +59,36 @@ after listing devices. Restart with `npm start`.
 
 ## MiraBox setup
 
+### Native app (recommended)
+
+1. Install and launch StreamDock, connect the MiraBox, and configure projects in Playtest Deck.
+2. Run the official installer script. The MSI and portable package include it as
+   `install-mirabox.ps1`; from a source checkout use `native/deploy/install-mirabox.ps1`:
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\install-mirabox.ps1
+   ```
+
+   It creates or updates the `Playtest Deck` StreamDock profile for the connected device using the
+   installed `playtest-deck-launcher.exe`. By default it selects the first configured project,
+   activates the profile for the device and restarts StreamDock if it is running. Options include
+   `-Project <id>`, `-Config <path>`, `-Launcher <path>`, `-StreamDockRoot <path>`, `-NoActivate`
+   and `-NoRestart`. The prior active profile is backed up in
+   `StreamDockConfig.before-playtest-deck.ini` beside the StreamDock config.
+
+3. Keep the recorder running. Press start-game, dictate, capture twice, dictate again, then capture
+   and end-test. Expect two entries, one voice note with two images and one separate screenshot.
+
+| Top row                     | Second row                     |
+| --------------------------- | ------------------------------ |
+| Start (start the project)   | Bug (report bug dialog)        |
+| Talk (spoken observation)   | Love (spoken positive finding) |
+| Shot (screenshot)           | Mark (tagged screenshot)       |
+| End (finish and queue work) |                                |
+| Report (open Markdown)      |                                |
+
+### Legacy Node recorder
+
 1. Run `npm run mirabox` on the computer running the game after configuring projects. Repeat after
    moving the folder or changing Node installations.
 2. Open the generated `mirabox/buttons.tsv` mapping. In your MiraBox software add a **Run program**
@@ -74,13 +104,6 @@ after listing devices. Restart with `npm start`.
 4. Keep the recorder running. Press start-game, dictate, capture twice, dictate again, then capture
    and end-test. Expect two entries, one voice note with two images and one separate screenshot.
    Check the browser log or use `npm run action -- status`.
-
-| Top row                                           | Second row                     |
-| ------------------------------------------------- | ------------------------------ |
-| start-game (one start key per configured project) | bug (spoken bug)               |
-| dictate (spoken observation)                      | love (spoken positive finding) |
-| capture (screenshot)                              | bookmark (tagged screenshot)   |
-| end-test (finish and queue remaining work)        | report (open Markdown locally) |
 
 Recording never triggers a screenshot. Tap the active recording key again to stop. Any physical
 voice key stops the current clip and preserves its original category. Capture and bookmark attach to
@@ -196,6 +219,22 @@ deployed separately. On Windows, building `playtest-deck` and `playtest-deck-pro
 `windeployqt` beside the executable (`--debug` for Debug, `--release` otherwise, including the
 offscreen platform plugin). The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON`
 allows explicitly unqualified development checks only.
+
+Build the per-user Windows MSI installer after building the native targets, with the Qt 6.8.x `bin`
+directory on `PATH` so `package-windows` can deploy the runtime:
+
+```powershell
+cmake --build --preset dev --target installer-windows
+# or directly from a configured checkout:
+powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\build-windows-msi.ps1
+```
+
+The MSI is written to `solution\PlaytestDeck-<version>-x64.msi` (or under `build\` when that is the
+build tree), which is gitignored. It installs per-user to `%LOCALAPPDATA%\Programs\Playtest Deck`
+with a Start Menu shortcut and includes `install-mirabox.ps1`, `worker.py` and the deployed Qt
+runtime; uninstall removes installed files and preserves user data. The build script bootstraps WiX
+5.0.2 into ignored `solution\tools\wix5` via `dotnet` when missing and regenerates
+`solution\msi\PlaytestDeck.wxs`.
 
 A Flatpak bundle can be built into the ignored `build/` folder:
 

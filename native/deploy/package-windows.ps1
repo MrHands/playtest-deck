@@ -27,6 +27,7 @@ foreach ($executable in $executables) {
 Copy-Item -LiteralPath (Join-Path $SourceDir "playtest/worker.py") -Destination $shareDir
 Copy-Item -LiteralPath (Join-Path $SourceDir "playtest/requirements.txt") -Destination $shareDir
 Copy-Item -LiteralPath (Join-Path $SourceDir "native/deploy/package-windows-readme.txt") -Destination $Destination
+Copy-Item -LiteralPath (Join-Path $SourceDir "native/deploy/install-mirabox.ps1") -Destination $Destination
 
 if (-not $Windeployqt) {
     $command = Get-Command "windeployqt" -ErrorAction SilentlyContinue

@@ -24,6 +24,30 @@ if(WIN32)
             COMMENT "Staging the portable/per-user Windows package"
             VERBATIM
         )
+        if(TARGET package-windows)
+            add_custom_target(
+                installer-windows
+                COMMAND
+                    "${DECK_POWERSHELL}"
+                    -NoProfile
+                    -ExecutionPolicy
+                    Bypass
+                    -File
+                    "${DECK_PACKAGE_SCRIPT_DIR}/build-windows-msi.ps1"
+                    -BuildDir
+                    "${CMAKE_BINARY_DIR}/native"
+                    -SourceDir
+                    "${CMAKE_SOURCE_DIR}"
+                    -PackageDir
+                    "${CMAKE_BINARY_DIR}/package/windows"
+                    -DestinationDir
+                    "${CMAKE_BINARY_DIR}"
+                    -SkipPackage
+                COMMENT "Building the per-user Windows MSI installer"
+                VERBATIM
+            )
+            add_dependencies(installer-windows package-windows)
+        endif()
     endif()
 else()
     find_program(DECK_BASH NAMES bash)
