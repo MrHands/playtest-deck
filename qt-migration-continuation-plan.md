@@ -2,135 +2,40 @@
 
 ## Scope
 
-Implement the requested native code/build cleanup, finish outstanding Phase 1 qualification, then
-carry out Phases 2-9 from
+Implement the outstanding Phase 1 qualification, then carry out Phases 2-9 from
 [PLAYTEST DECK QT MIGRATION PLAN FOR KILO CODE](PLAYTEST-DECK-QT-MIGRATION.md). That document
 remains the product and behaviour specification, including its bug/microphone contract and final
-acceptance playtest. This new plan owns execution order and the cleanup; it does not replace those
-requirements or change the original reference document.
+acceptance playtest. This plan owns execution order; it does not replace those requirements or
+change the original reference document.
 
 One dependency is brought forward explicitly: Phase 2 recovery needs the schema 3 state/writer
 foundation and the legacy future-schema guard before the first native session is persisted. Phase 8
 still owns legacy review and portable export parity; Phase 9 still owns retirement. This avoids an
 extra throwaway storage format and keeps `session.json` authoritative throughout.
 
-Read [DEVELOPER INSTRUCTIONS](../AGENTS.md), [QT MIGRATION STATUS](../docs/migration-status.md),
-[CAPTURE EVIDENCE MATRIX](../docs/capture-matrix.md) and `README.md` before implementation. This
-planning request authorizes no implementation, commits, publication, system installation or login
-changes. A later execution request must respect the decision gates below, especially the current
-Phase 1 stop in `AGENTS.md`. Preserve unrelated edits and recordings throughout.
+Read [DEVELOPER INSTRUCTIONS](AGENTS.md), [QT MIGRATION STATUS](docs/migration-status.md),
+[CAPTURE EVIDENCE MATRIX](docs/capture-matrix.md) and `README.md` before implementation. Preserve
+unrelated edits and recordings throughout. Respect the decision gates below, especially the current
+Phase 1 stop in `AGENTS.md`.
 
-The cleanup is behaviour-preserving: keep probe controls, labels, geometry, command flags, capture
-timing, bounded buffers, worker affinity, generation checks and failure modes unchanged. Its visual
-reference is the current `native/ui/main.cpp`. For the product UI, preserve the large colourful
+The previously planned cleanup (one class per header/implementation pair and explicit per-project
+CMake ownership) is complete and committed; it left probe controls, labels, geometry, command flags,
+capture timing, bounded buffers, worker affinity, generation checks and failure modes unchanged. Its
+visual reference is `native/probe/main.cpp`. For the product UI, preserve the large colourful
 buttons, labels/icons and observation feed referenced by `web/index.html`, `web/deck.css` and
 `web/keys.js`; only the documented Report Bug workflow intentionally changes the old Bug action.
 Keep the Node/web app runnable until the Phase 9 parity/retirement gate passes. Keep Widgets out of
 core logic, all data local, microphone activation explicit, and every capture bounded to its
 authorized source before any file is written. Do not silently fall back to a different source.
 
-**Progress:** Planning starts at clean commit `736ce5e`. Phase 1's probe, native tests and sanitized
-legacy fixtures exist. Windows development evidence uses Qt 6.11, not qualified Qt 6.8; Linux,
-consent/revocation and game checks remain outstanding. No tray/session product or later phase is
-implemented. Root `CMakeLists.txt` already has no source lists; the mixed target/source ownership is
-in `native/CMakeLists.txt`.
+**Progress:** Structural cleanup is complete and committed (`32d68f9`, `9628669`) after planning
+started at clean commit `736ce5e`; each native project now owns its explicit CMake sources and the
+probe paths are under `native/probe/`. Phase 1's probe, native tests and sanitized legacy fixtures
+exist. Windows development evidence uses Qt 6.11, not qualified Qt 6.8; Qt 6.8.x build/capture
+evidence, Linux, consent/revocation and game checks remain outstanding, so G1 is unresolved. No
+tray/session product or later phase is implemented.
 
-### 1. Extract One Class Per Header/Implementation Pair
-
-1. Before editing, inspect status/history and repeat the check-only baseline in Verification.
-   Preserve existing changes; do not revert or stage another person's work. Move code without
-   changing logic, and update the existing flat `native/CMakeLists.txt` as each extraction lands so
-   this section builds independently before the directory/target reorganization in section 2.
-2. Extract `PatternWindow` from `native/ui/main.cpp` into `native/ui/patternwindow.hpp` and
-   `native/ui/patternwindow.cpp`, and `Probe` into `native/ui/probe.hpp` and `native/ui/probe.cpp`.
-   Put declarations in headers and method definitions in their matching implementation files. Retain
-   existing QObject parents, timers, signal contexts and asynchronous writer teardown; do not add
-   `Q_OBJECT` where none is required. Leave `native/ui/main.cpp` as application construction,
-   argument/mode dispatch and event-loop entry only.
-3. Extract `nativeFrameAgeUs()` and `verifyDesktop()` into `native/ui/desktopverification.hpp` and
-   `native/ui/desktopverification.cpp`. Update both the probe and entry point to call these same
-   functions. Extract the UI's `Source` aggregate into `native/ui/probesource.hpp` as `ProbeSource`,
-   updating all `Probe` source lists, enum uses and selection callbacks without changing enum values
-   or source order. Keep pure data aggregates in their own headers; do not create empty `.cpp` files
-   for aggregates with no implementation.
-4. Replace the nested `WindowsCapture::Private` definition in `native/platform/windowscapture.cpp`
-   with `WindowsCaptureWorker` in `native/platform/windowscaptureworker.hpp` and
-   `native/platform/windowscaptureworker.cpp`. Update the forward declaration and `m_worker` type in
-   `native/platform/windowscapture.hpp`; use a narrow friend declaration for the worker's existing
-   access to generation state rather than making it public. Keep COM
-   initialization/uninitialization, D3D readback, the bounded frame pool, queued acknowledgements,
-   close revocation and worker-thread destruction on exactly their current threads. Only Windows
-   builds compile these files.
-5. Move `CaptureTest` declarations to `native/tests/capturetest.hpp` and its six test method bodies
-   to `native/tests/capturetest.cpp`. Keep `QTEST_MAIN(CaptureTest)` in the implementation. List the
-   header in the target for AUTOMOC and remove the old `.moc` include used for an in-`.cpp` class.
-   Extract `deck::FrozenFrame` from `native/capture/framebuffer.hpp` into
-   `native/capture/frozenframe.hpp`; keep `deck::FrameBuffer` and `deck::cropPixels()` in the
-   existing module and move `FrameBuffer::sequence()`'s body into its `.cpp`.
-6. Apply this rule to every later class, including dialogs, adapters, test doubles and private
-   workers: one class declaration in its own `.hpp`, definitions in its matching `.cpp`, no helper
-   class definitions hidden inside another implementation file. Header-only enums/DTOs and cohesive
-   free-function modules need no dummy implementations. Preserve all remaining C++ rules from
-   `AGENTS.md`; this is structural cleanup, not a capture-policy or UI redesign.
-
-**Section check:** Existing build, `capture-core`, `probe-synthetic`, all probe flags and temporary
-PNG/JSON round trips still work. Compare the probe window before/after with a generated source; its
-controls, preview, log and failure feedback must not change.
-
-### 2. Give Each Native Project Explicit CMake Source Ownership
-
-1. Keep root `CMakeLists.txt` limited to project/common C++20 policy, AUTOMOC/compile database, Qt
-   version policy, CTest configuration and `add_subdirectory(native)`. Preserve the Qt 6.8.x default
-   and explicitly unqualified newer-Qt override. Discover common Core/Gui there; discover additional
-   modules in the project that needs them, with Qt Test required only when `BUILD_TESTING` is
-   enabled. Do not introduce nested `project()` calls or global include/link flags.
-2. Move the files from section 1 and existing capture modules to the following project owners. Each
-   row gets its own listed `CMakeLists.txt`, explicit `target_sources()` containing its owned
-   headers/implementations, target-local include paths and dependencies. `native/CMakeLists.txt`
-   becomes ordered `add_subdirectory()` orchestration, not a collection of unrelated source lists.
-
-| Target                                  | Owning build file                        | Owned source files after moves                                                                                                                                                                                                                                                           |
-| --------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deck-core`                             | `native/core/CMakeLists.txt`             | `native/core/framebuffer.hpp`, `native/core/framebuffer.cpp`, `native/core/frozenframe.hpp`                                                                                                                                                                                              |
-| `deck-test-support`                     | `native/testsupport/CMakeLists.txt`      | `native/testsupport/pattern.hpp`, `native/testsupport/pattern.cpp`, moved from `native/capture/pattern.hpp` and `native/capture/pattern.cpp`                                                                                                                                             |
-| `deck-platform-windows`                 | `native/platform/windows/CMakeLists.txt` | `native/platform/windows/windowscapture.hpp`, `native/platform/windows/windowscapture.cpp`, `native/platform/windows/windowscaptureworker.hpp`, `native/platform/windows/windowscaptureworker.cpp`                                                                                       |
-| `deck-capture`                          | `native/capture/CMakeLists.txt`          | Existing `native/capture/capturestream.hpp`, `native/capture/capturestream.cpp`                                                                                                                                                                                                          |
-| `playtest-deck-probe`                   | `native/probe/CMakeLists.txt`            | `native/probe/main.cpp`, `native/probe/probe.hpp`, `native/probe/probe.cpp`, `native/probe/patternwindow.hpp`, `native/probe/patternwindow.cpp`, `native/probe/probesource.hpp`, `native/probe/desktopverification.hpp`, `native/probe/desktopverification.cpp`, moved from `native/ui/` |
-| `capture-tests` and CTest registrations | `native/tests/CMakeLists.txt`            | `native/tests/capturetest.hpp`, `native/tests/capturetest.cpp`                                                                                                                                                                                                                           |
-
-3. Link core and test-pattern support to Core/Gui only; capture to its
-   Core/Gui/Multimedia/Concurrent requirements and the Windows target only on Windows; probe to
-   capture, core, pattern support and Widgets; tests to core, pattern support and Qt Test. Until
-   section 5 removes the prototype's synthetic mode dependency, `deck-capture` also privately links
-   `deck-test-support` because `CaptureStream::startSynthetic()` calls `testPattern()`. Do not hide
-   that dependency or duplicate the pattern implementation. Pattern support must still build with
-   tests off while the probe exposes `--pattern`/synthetic mode.
-4. Move backend-specific Windows libraries/definitions to `deck-platform-windows` and retain needed
-   MSVC compile options on the actual owning targets. Also retain `NOMINMAX`/`WIN32_LEAN_AND_MEAN`
-   on the probe target while its source enumeration/desktop diagnostics include Windows headers;
-   moving the backend must not drop consumer compile requirements. Keep the executable locations at
-   `tmp/native-build/native/playtest-deck-probe` and `tmp/native-build/native/capture-tests` (with
-   `.exe` on Windows), using target runtime-output properties rather than changing the documented
-   commands. Preserve CTest names `capture-core` and `probe-synthetic`, its timeout and the
-   offscreen preset. Test registration must resolve the executable target, not guess a new path.
-5. Update includes in all moved files, `native/capture/capturestream.hpp`,
-   `native/capture/capturestream.cpp` and `native/tests/capturetest.cpp`; update `.clang-tidy`'s
-   header coverage for the new native folders without linting generated/third-party code. Update
-   `README.md`, `AGENTS.md` and `docs/migration-status.md` for the file/target map. No source
-   globbing, duplicate compilation, empty future projects, installation-path hardcoding or Widgets
-   leakage into `deck-core` is permitted.
-6. Follow the same ownership rule as later sections introduce `native/storage/CMakeLists.txt`
-   (`deck-storage`), `native/ipc/CMakeLists.txt` (`deck-ipc`), `native/ui/CMakeLists.txt`
-   (`deck-ui`), `native/app/CMakeLists.txt` (`playtest-deck`), `native/audio/CMakeLists.txt`
-   (`deck-audio`), `native/cli/CMakeLists.txt` (`playtest-deck-cli` and its shared command support),
-   `native/launcher/CMakeLists.txt` (Windows launcher), and `native/deploy/CMakeLists.txt`
-   (packaging/install rules). Add each directory only when its first real implementation exists.
-
-**Section check:** Fresh dev configure/build/CTest, a separate `BUILD_TESTING=OFF` configure/build,
-unchanged executable paths and flags, default rejection of newer Qt, and Windows-only WGC source
-inclusion. Inspect explicit source ownership and the compile database for duplicate/obsolete paths.
-
-### 3. Finish Phase 1 Qualification Before Product Expansion
+### 1. Finish Phase 1 Qualification Before Product Expansion
 
 1. Execute the current capture-matrix procedure on available desktops using Qt 6.8.x. Preserve
    earlier Qt 6.11 measurements as historical development evidence, not proof of 6.8 support.
@@ -152,7 +57,7 @@ inclusion. Inspect explicit source ownership and the compile database for duplic
 accepted narrower mode is documented. Unavailable platforms remain pending; unsupported paths stay
 disabled. No later implementation bypasses G1 by using the newer-Qt development override.
 
-### 4. Phase 2: Tray Shell, Ordered Session Core And Recovery
+### 2. Phase 2: Tray Shell, Ordered Session Core And Recovery
 
 1. Add `native/core/sessioncontroller.hpp` and `native/core/sessioncontroller.cpp` for the single
    serialized `SessionController`; put command/session/observation/job value types in
@@ -182,24 +87,24 @@ disabled. No later implementation bypasses G1 by using the newer-Qt development 
    pending jobs and extensible draft/take/media records. Features not implemented yet remain absent
    or empty according to the reader contract, not fabricated observations. Use QSaveFile and commit
    media before references. This pulls forward only the schema/writer safety prerequisite for Phase
-   2 recovery; legacy reading, full review and portable report/export parity remain in section 10.
-   Do not invent a disposable interim format or write native-only features as schema 2. Before
-   enabling these writes, add the future-schema guard to `Recorder.initialize()` in
-   `playtest/session.mjs`, with cases in `playtest/tests/sessions.test.mjs`: preserve legitimate
-   schema-less legacy fixtures and schemas 1/2, but never recover/rewrite schema 3 or unknown future
-   formats. The Phase 9 safety requirement cannot wait until after native files already exist.
+   2 recovery; legacy reading, full review and portable report/export parity remain in section 8. Do
+   not invent a disposable interim format or write native-only features as schema 2. Before enabling
+   these writes, add the future-schema guard to `Recorder.initialize()` in `playtest/session.mjs`,
+   with cases in `playtest/tests/sessions.test.mjs`: preserve legitimate schema-less legacy fixtures
+   and schemas 1/2, but never recover/rewrite schema 3 or unknown future formats. The Phase 9 safety
+   requirement cannot wait until after native files already exist.
 5. Add `MainWindow` in `native/ui/mainwindow.hpp` and `native/ui/mainwindow.cpp`, `TrayController`
    in `native/ui/traycontroller.hpp` and `native/ui/traycontroller.cpp`, and the product entry point
    `native/app/main.cpp`. Wire project selection, Start/End, Show/Hide, settings, status/elapsed
    time, pending jobs and ordered feed to the controller. Provide basic read-only native session
-   history outside an active session; full review arrives in section 10. Keep unimplemented media
+   history outside an active session; full review arrives in section 8. Keep unimplemented media
    actions disabled. Closing hides; explicit Quit drains/checkpoints and exits. With no tray, show a
    usable window. Creating/hiding/showing the shell never starts a microphone or changes a job.
 6. Add `LocalCommandServer` in `native/ipc/localcommandserver.hpp` and
    `native/ipc/localcommandserver.cpp`, and `LocalCommandClient` in
    `native/ipc/localcommandclient.hpp` and `native/ipc/localcommandclient.cpp`. Initially implement
    private current-user single-instance activation only, reserving versioned command handling for
-   section 9. A second launch activates the owner then exits without another writer. `--tray` is a
+   section 7. A second launch activates the owner then exits without another writer. `--tray` is a
    graphical-session launch flag, not installation of login startup or a machine-wide service.
 7. Add focused Qt Test classes under `native/tests/` for start/end rejection, reverse completions,
    finalization, locking, forced termination/recovery, instance activation and tray fallback. Each
@@ -207,9 +112,9 @@ disabled. No later implementation bypasses G1 by using the newer-Qt development 
 
 **Phase exit:** Close/reopen/second launch, explicit Quit, end/pending settlement and forced-restart
 recovery pass; one writer exists and sign-in/launch has no microphone activation. Update phase
-instructions and status before the next phase; startup installation remains deferred to section 11.
+instructions and status before the next phase; startup installation remains deferred to section 9.
 
-### 5. Phase 3: Project-Specific Capture Boundaries
+### 3. Phase 3: Project-Specific Capture Boundaries
 
 1. Add `CaptureBackend` in `native/capture/capturebackend.hpp` and
    `native/capture/capturebackend.cpp`, plus `CaptureBoundary` in
@@ -245,7 +150,7 @@ instructions and status before the next phase; startup installation remains defe
 contain nothing outside it. Switching projects, cancelling, unplugging and late callbacks cannot
 produce an unintended full-screen file. Available desktop evidence is updated separately from CI.
 
-### 6. Phase 4: Audio, Local Transcription And Segmented Notes
+### 4. Phase 4: Audio, Local Transcription And Segmented Notes
 
 1. Add `AudioRecorder` in `native/audio/audiorecorder.hpp` and `native/audio/audiorecorder.cpp`
    around QAudioSource. Provide selectable input, bounded level updates, negotiated format
@@ -258,7 +163,7 @@ produce an unintended full-screen file. Available desktop evidence is updated se
    model/device/compute/thread/language options. Buffer bounded partial lines, separate stderr,
    correlate replies, and handle malformed data, timeout, cancellation, process death, retry and
    offline-model failure. Never auto-download; the existing worker's explicit `--download` path
-   belongs to approved setup in section 11.
+   belongs to approved setup in section 9.
 3. Add `TranscriptionQueue` in `native/core/transcriptionqueue.hpp` and
    `native/core/transcriptionqueue.cpp` for ordered jobs, per-project prompts, retries and recovery.
    Port `Recorder.toggle()`, `stopRecording()`, `enqueue()` and `retry()` semantics: another voice
@@ -278,7 +183,7 @@ produce an unintended full-screen file. Available desktop evidence is updated se
 **Phase exit:** Original Phase 4 cases pass with one microphone stream, durable ordered recovery, no
 automatic screenshots and no startup activation or implicit network/model acquisition.
 
-### 7. Phase 5: Freehand Drawing Only
+### 5. Phase 5: Freehand Drawing Only
 
 1. Add `DrawingCanvas` in `native/ui/drawingcanvas.hpp` and `native/ui/drawingcanvas.cpp`, plus
    widget-independent `StrokeRenderer` in `native/core/strokerenderer.hpp` and
@@ -302,7 +207,7 @@ automatic screenshots and no startup activation or implicit network/model acquis
 **Phase exit:** A marked target stays aligned after resize, reopening and full-resolution export;
 undo restores the original content and Cancel leaves the owning observation intact.
 
-### 8. Phase 6: Capture-First Bug Workflow
+### 6. Phase 6: Capture-First Bug Workflow
 
 1. Add `BugDraft` in `native/core/bugdraft.hpp` and `native/core/bugdraft.cpp` and extend
    `SessionController` to implement the original bug/microphone contract. At acceptance reserve
@@ -335,7 +240,7 @@ undo restores the original content and Cancel leaves the owning observation inta
 
 **Phase exit:** All original Phase 6 cases pass, including immutable take ownership and recovery.
 
-### 9. Phase 7: CLI, MiraBox And Global Shortcuts
+### 7. Phase 7: CLI, MiraBox And Global Shortcuts
 
 1. Extend `LocalCommandServer`/`LocalCommandClient` with a versioned, bounded NDJSON protocol over
    QLocalServer/QLocalSocket, current-user access and a private endpoint. Define/test named size,
@@ -347,7 +252,7 @@ undo restores the original content and Cancel leaves the owning observation inta
    `native/cli/commandline.cpp`. Implement show, start PROJECT, dictate, positive, screenshot, draw,
    bookmark, bug, end, status, report and retry PROJECT SESSION ENTRY, preserving aliases
    start-PROJECT, capture, love and end-test. Route everything through SessionController, including
-   field-specific dialog dictation. Until section 10 supplies portable reports, report returns an
+   field-specific dialog dictation. Until section 8 supplies portable reports, report returns an
    explicit unavailable/not-ready result rather than launching a browser or fabricating a file.
 3. Add `LauncherGenerator` in `native/cli/launchergenerator.hpp` and
    `native/cli/launchergenerator.cpp`, plus Windows no-console launcher entry point
@@ -368,9 +273,9 @@ undo restores the original content and Cancel leaves the owning observation inta
    pending; do not claim device support from protocol-only tests.
 
 **Phase exit:** Original Phase 7 transport, launcher, focus, dictation and physical-device checks
-are recorded; the report command becomes fully available at section 10's exit.
+are recorded; the report command becomes fully available at section 8's exit.
 
-### 10. Phase 8: Read-Only Legacy Review And Portable Reports
+### 8. Phase 8: Read-Only Legacy Review And Portable Reports
 
 1. Add `SessionReader` in `native/storage/sessionreader.hpp` and `native/storage/sessionreader.cpp`;
    recognize schema 1 single screenshots and schema 2 arrays without rewriting their folders, and
@@ -378,17 +283,17 @@ are recorded; the report command becomes fully available at section 10's exit.
    `shots()`/`renderReport()` semantics as specifications, not `Recorder.initialize()`'s mutating
    recovery loop. Legacy spoken bug notes remain distinct from new structured bugs. Validate
    relative attachment paths without reading outside a session.
-2. Complete and validate the schema 3 `SessionStore` contract introduced in section 4 for stable
+2. Complete and validate the schema 3 `SessionStore` contract introduced in section 2 for stable
    IDs/sequences, ordered images, UTC times, Git context, drafts, takes, segments and editable
    media. Add native fixtures from each earlier increment so later readers preserve existing IDs,
    pending jobs, edits and supported absent/empty optional fields. `session.json` remains
    authoritative; media precedes atomic references and derived files never become alternate state
    authorities.
-3. Re-verify the future-schema guard added in section 4 to `Recorder.initialize()` in
+3. Re-verify the future-schema guard added in section 2 to `Recorder.initialize()` in
    `playtest/session.mjs`, including `playtest/tests/sessions.test.mjs`: legitimate schema-less
    legacy fixtures and schemas 1/2 retain their behaviour, but schema 3 and unknown future formats
    are never recovered/rewritten by the old recorder. Continue isolating native and legacy live
-   output roots regardless of the guard; section 11 checks this again before retirement.
+   output roots regardless of the guard; section 9 checks this again before retirement.
 4. Add `ReportExporter` in `native/storage/reportexporter.hpp` and
    `native/storage/reportexporter.cpp` for deterministic derived `observations.jsonl` and
    `REPORT.md` from authoritative state, with QSaveFile commits and interrupted-export rebuilds.
@@ -408,7 +313,7 @@ are recorded; the report command becomes fully available at section 10's exit.
 **Phase exit:** Portable reports survive moving a session folder; original legacy folder hashes stay
 unchanged; crash/disk-full tests preserve source evidence and all links; no draft is published.
 
-### 11. Phase 9: Packaging, Opt-In Startup And Legacy Retirement
+### 9. Phase 9: Packaging, Opt-In Startup And Legacy Retirement
 
 1. Extend `.github/workflows/test.yml` with Windows/MSVC and Linux Qt 6.8.x configure/build/CTest
    jobs, keeping the legacy Node job until parity and equivalent native regressions pass. Make tests
@@ -432,7 +337,7 @@ unchanged; crash/disk-full tests preserve source evidence and all links; no draf
    action. The shipped product must not depend on Node, Docker, a browser or a TCP control port.
 5. Test enable/disable startup, second launch, upgrade/relocation, safe shutdown and uninstall while
    preserving user data on clean accounts. Document disabling the old recorder and regenerating
-   MiraBox bindings. Verify the section 4 schema guard and no simultaneous old/native writers.
+   MiraBox bindings. Verify the section 2 schema guard and no simultaneous old/native writers.
    Running a test installer or changing real startup state is subject to G4, not implied by writing
    installer code.
 6. After semantic parity, regression coverage and the final acceptance playtest pass, remove `web/`,
@@ -448,7 +353,7 @@ acceptance playtest, restart offline and reopen a portable report. Record actual
 Windows/Bazzite/Fedora and MiraBox coverage, unavailable checks and remaining unsupported capture
 modes; do not infer them from CI.
 
-### 12. Final Documentation And Handoff
+### 10. Final Documentation And Handoff
 
 1. After each verified section/phase, update `docs/migration-status.md` with the actual phase,
    files, commands/results, unresolved gates and next task; update `docs/capture-matrix.md` only
@@ -466,25 +371,32 @@ modes; do not infer them from CI.
 
 ## Decision Gates
 
-- **G1, before section 4:** Is a later implementation request authorized to advance the current
+- **Section 1 host and interaction blocker:** The cleanup host has MSVC 2022 and Qt 6.11 only; no Qt
+  6.8.x kit or Bazzite/Fedora desktop is available. Section 1 requires Qt 6.8.x build/capture
+  evidence plus manual consent/cancel/revocation, restart/re-prompt, exclusive-fullscreen game,
+  unplugged-display and mixed-DPI observations. Obtain the required kit/hosts and user-assisted
+  observations; `DECK_ALLOW_NEWER_QT` evidence or synthetic/offscreen tests cannot substitute.
+  Unavailable hosts remain pending, not passed.
+- **G1, before section 2:** Is a later implementation request authorized to advance the current
   Phase 1 boundary, with Qt 6.8.x build/capture evidence and accepted supported modes recorded in
-  `docs/migration-status.md` and `docs/capture-matrix.md`? Sections 1-2 can be verified as
-  structural cleanup with an explicitly unqualified development kit; that does not unblock product
-  phases. Unavailable hosts may remain pending under the original plan, but no support claim is
-  implied.
-- **G2, before Wayland production integration in section 5:** Which tested portal/backend mode
+  `docs/migration-status.md` and `docs/capture-matrix.md`? The completed structural cleanup was
+  verified with an explicitly unqualified development kit; that did not unblock product phases.
+  Unavailable hosts may remain pending under the original plan, but no support claim is implied.
+  Section 1 cannot supply the Qt 6.8.x evidence until the host/kit and manual checks above are
+  available; sections 2-10 must not begin on the 6.11 development evidence.
+- **G2, before Wayland production integration in section 3:** Which tested portal/backend mode
   satisfies source identity, source-pixel boundaries, freshness, permission release and restoration
   requirements? The Qt 6.8 prototype currently proves none of the missing native-age/window/restore
   controls. Keep the restricted prototype/fakes until evidence supports a narrower shipped mode or
   an approved direct portal/PipeWire adapter; record the decision in `docs/capture-matrix.md` before
   adding that adapter's concrete implementation steps. This gate does not block synthetic core
   tests.
-- **G3, before shipping the Linux bundle in section 11:** Does the AppImage experiment pass on
+- **G3, before shipping the Linux bundle in section 9:** Does the AppImage experiment pass on
   Bazzite's graphical session and a clean account, including multimedia/portal/tray/IPC/worker
   dependencies, or is another package format required? Record the tested result and selected single
   startup method in migration status/README before treating a package as supported. Continue
   unblocked packaging code/tests without inventing clean-host evidence.
-- **G4, before consequential execution in section 11:** Has the user separately authorized actual
+- **G4, before consequential execution in section 9:** Has the user separately authorized actual
   installation, login-setting changes, model acquisition, signing or publication where required?
   Prepare code and sandbox tests without mutating the developer's desktop. Commits and publication
   remain separately controlled; an implementation-plan request grants neither.
@@ -500,12 +412,14 @@ Planning captured a clean check-only baseline at `736ce5e`, before writing this 
 | `npm run lint`                                                                           | Passed               | `C:/Users/Quinten/AppData/Local/Temp/kilo/qt-migration-plan-lint-before.txt`   |
 | clang-format 19.1.5 `--dry-run --Werror` over all ten current native `.cpp`/`.hpp` files | Passed; empty output | `C:/Users/Quinten/AppData/Local/Temp/kilo/qt-migration-plan-format-before.txt` |
 
-At implementation start, repeat those check-only commands and record fresh complete outputs in the
-same OS-temp area under distinct names. Do not run a fixing formatter as a baseline. After each
-section rerun the same checks against the then-current owned source paths and compare complete
-outputs, distinguishing existing findings from new ones. Run clang-tidy 19+ with the generated
-compile database for each owned native translation unit, excluding generated/third-party code. After
-paths move, expand the check inventory rather than silently dropping files.
+Cleanup verification and the expanded native check inventory are recorded in
+`docs/migration-status.md`. At implementation start, repeat those check-only commands and record
+fresh complete outputs in the same OS-temp area under distinct names. Do not run a fixing formatter
+as a baseline. After each section rerun the same checks against the then-current owned source paths
+and compare complete outputs, distinguishing existing findings from new ones. Run clang-tidy 19+
+with the generated compile database for each owned native translation unit, excluding
+generated/third-party code. After paths move, expand the check inventory rather than silently
+dropping files.
 
 Use the matching compiler environment, `CMAKE_PREFIX_PATH` and Qt runtime PATH. Standard commands:
 
@@ -518,7 +432,7 @@ ctest --preset dev --output-on-failure
 git diff --check
 ```
 
-Also fresh-configure/build a separate `BUILD_TESTING=OFF` tree after section 2 and for packaging; it
+Also fresh-configure/build a separate `BUILD_TESTING=OFF` tree before packaging in section 9; it
 must not require Qt Test. A fresh configure against newer Qt without the explicit override must
 still fail. Before authorized legacy retirement, `npm test` remains required; afterwards retain the
 equivalent native regression/fixture checks rather than calling a deleted legacy command.
@@ -560,14 +474,13 @@ pass an unrelated pure refactor test, or use headless output as physical evidenc
 
 | Owning section | Scenario                                                                                                                           | Expected result / boundary                                                                                                                                                                                              |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1-2            | Compare probe before/after extraction; build/test with tests on and off                                                            | Same controls/labels/geometry/preview, output locations, flags and failures; one class per pair, explicit target ownership, no duplicate sources or Widgets in core                                                     |
-| 3 / G1-G2      | Ten changing frames, known rectangle, permissions, source loss and restart on available desktops                                   | No deck/outside pixels; measured timing and release; supported modes and unavailable checks recorded before product integration                                                                                         |
-| 4              | Close/reopen, second launch, no-tray fallback, duplicate Start, End and forced termination                                         | One writer, usable shell/history, recoverable ordered state, no automatic microphone; all jobs retain original IDs/destinations                                                                                         |
-| 5              | Restore per-project bounds; move/resize/unplug source; cancel selection; complete captures out of order                            | Valid source-relative pixels only, no fallback widening, ownership/press order preserved and cancelled standalone images absent                                                                                         |
-| 6              | Audio-only, two attached shots, Stop then immediate shot, capture/model/device failure and retry                                   | No automatic screenshots; post-Stop shot separate; original kind/audio retained; ordered segment/transcription recovery                                                                                                 |
-| 7              | Draw a circle/dot, resize/reopen/export, undo/redo/Clear, Save and Cancel                                                          | Preview/full-resolution alignment, original pixels recoverable, prior revision and owning note unchanged on Cancel                                                                                                      |
-| 8              | Hidden-tray Bug; typing and field changes during dictation; capture failure, pending Save, discard/recovery and End                | Frame request precedes UI/mic interaction; modal follows success/failure; field-bound text preserved, no leaked audio or published drafts, resume only with continuing intent                                           |
-| 9              | Invoke CLI/launchers elsewhere with spaced paths; rapid presses/retries, denied shortcut and physical MiraBox                      | Validated private IPC, idempotent transport retries but distinct presses preserved, correct focus and field routing, no browser/Node/token requirement                                                                  |
-| 10             | Open legacy fixtures and earlier native schema 3 sessions; move report folder; interrupt a state commit or fail disk writes/export | Legacy hashes unchanged, future schema rejected, native IDs/edits/jobs preserved, session.json alone authoritative, valid relative links, raw evidence intact and no discarded drafts                                   |
-| 11 / G3-G4     | Clean-account package, opted-in login, disable startup, upgrade/relocation and uninstall                                           | Exactly one graphical-session process/startup method, no microphone at login, preserved data and no browser/Node/Docker/TCP control dependency                                                                          |
-| 11-12          | Run the original final acceptance playtest, restart offline, then repeat device/capture/worker failures                            | Five committed entries in press order: two-image note, standalone image, annotated image, interrupted/resumed note, separate bug; no cancelled shot, leaked pixels/audio or missing links; observed recovery documented |
+| 1 / G1-G2      | Ten changing frames, known rectangle, permissions, source loss and restart on available desktops                                   | No deck/outside pixels; measured timing and release; supported modes and unavailable checks recorded before product integration                                                                                         |
+| 2              | Close/reopen, second launch, no-tray fallback, duplicate Start, End and forced termination                                         | One writer, usable shell/history, recoverable ordered state, no automatic microphone; all jobs retain original IDs/destinations                                                                                         |
+| 3              | Restore per-project bounds; move/resize/unplug source; cancel selection; complete captures out of order                            | Valid source-relative pixels only, no fallback widening, ownership/press order preserved and cancelled standalone images absent                                                                                         |
+| 4              | Audio-only, two attached shots, Stop then immediate shot, capture/model/device failure and retry                                   | No automatic screenshots; post-Stop shot separate; original kind/audio retained; ordered segment/transcription recovery                                                                                                 |
+| 5              | Draw a circle/dot, resize/reopen/export, undo/redo/Clear, Save and Cancel                                                          | Preview/full-resolution alignment, original pixels recoverable, prior revision and owning note unchanged on Cancel                                                                                                      |
+| 6              | Hidden-tray Bug; typing and field changes during dictation; capture failure, pending Save, discard/recovery and End                | Frame request precedes UI/mic interaction; modal follows success/failure; field-bound text preserved, no leaked audio or published drafts, resume only with continuing intent                                           |
+| 7              | Invoke CLI/launchers elsewhere with spaced paths; rapid presses/retries, denied shortcut and physical MiraBox                      | Validated private IPC, idempotent transport retries but distinct presses preserved, correct focus and field routing, no browser/Node/token requirement                                                                  |
+| 8              | Open legacy fixtures and earlier native schema 3 sessions; move report folder; interrupt a state commit or fail disk writes/export | Legacy hashes unchanged, future schema rejected, native IDs/edits/jobs preserved, session.json alone authoritative, valid relative links, raw evidence intact and no discarded drafts                                   |
+| 9 / G3-G4      | Clean-account package, opted-in login, disable startup, upgrade/relocation and uninstall                                           | Exactly one graphical-session process/startup method, no microphone at login, preserved data and no browser/Node/Docker/TCP control dependency                                                                          |
+| 9-10           | Run the original final acceptance playtest, restart offline, then repeat device/capture/worker failures                            | Five committed entries in press order: two-image note, standalone image, annotated image, interrupted/resumed note, separate bug; no cancelled shot, leaked pixels/audio or missing links; observed recovery documented |
