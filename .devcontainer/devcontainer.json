@@ -1,0 +1,6 @@
+{
+	"name": "Playtest Deck native (Qt 6.8)",
+	"build": { "dockerfile": "Dockerfile" },
+	"remoteUser": "deck",
+	"updateRemoteUserUID": true
+}
