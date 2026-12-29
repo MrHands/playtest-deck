@@ -1,0 +1,244 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "Native: configure",
+			"type": "shell",
+			"command": "cmake",
+			"args": ["--preset", "dev"],
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Native: build",
+			"type": "shell",
+			"command": "cmake",
+			"args": ["--build", "--preset", "dev"],
+			"dependsOn": "Native: configure",
+			"group": {
+				"kind": "build"
+			},
+			"problemMatcher": ["$msCompile", "$gcc"]
+		},
+		{
+			"label": "Native: test",
+			"type": "shell",
+			"command": "ctest",
+			"args": ["--preset", "dev", "--output-on-failure"],
+			"dependsOn": "Native: build",
+			"group": {
+				"kind": "build"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Native: run app",
+			"type": "shell",
+			"command": "${workspaceFolder}/solution/native/playtest-deck",
+			"dependsOn": "Native: build",
+			"windows": {
+				"command": "${workspaceFolder}\\solution\\native\\playtest-deck.exe"
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Native: run tray",
+			"type": "shell",
+			"command": "${workspaceFolder}/solution/native/playtest-deck",
+			"args": ["--tray"],
+			"dependsOn": "Native: build",
+			"windows": {
+				"command": "${workspaceFolder}\\solution\\native\\playtest-deck.exe"
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Native: CLI status",
+			"type": "shell",
+			"command": "${workspaceFolder}/solution/native/playtest-deck-cli",
+			"args": ["status"],
+			"dependsOn": "Native: build",
+			"windows": {
+				"command": "${workspaceFolder}\\solution\\native\\playtest-deck-cli.exe"
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Native: package AppDir",
+			"type": "shell",
+			"command": "cmake",
+			"args": ["--build", "solution", "--target", "package-linux"],
+			"dependsOn": "Native: build",
+			"windows": {
+				"command": "echo",
+				"args": ["The Linux package target is available on Linux only."]
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Native: package Windows",
+			"type": "shell",
+			"command": "cmake",
+			"args": ["--build", "solution", "--target", "package-windows"],
+			"dependsOn": "Native: build",
+			"linux": {
+				"command": "echo",
+				"args": ["The Windows package target is available on Windows only."]
+			},
+			"osx": {
+				"command": "echo",
+				"args": ["The Windows package target is available on Windows only."]
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Worker: create venv",
+			"type": "shell",
+			"command": "python3",
+			"args": ["-m", "venv", "playtest/.venv"],
+			"windows": {
+				"command": "py",
+				"args": ["-3.12", "-m", "venv", "playtest\\.venv"]
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Worker: install requirements",
+			"type": "shell",
+			"command": "playtest/.venv/bin/python",
+			"args": ["-m", "pip", "install", "-r", "playtest/requirements.txt"],
+			"dependsOn": "Worker: create venv",
+			"windows": {
+				"command": "playtest\\.venv\\Scripts\\python.exe",
+				"args": ["-m", "pip", "install", "-r", "playtest\\requirements.txt"]
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Worker: download small model",
+			"type": "shell",
+			"command": "playtest/.venv/bin/python",
+			"args": ["playtest/worker.py", "--download", "--model", "small"],
+			"dependsOn": "Worker: install requirements",
+			"windows": {
+				"command": "playtest\\.venv\\Scripts\\python.exe",
+				"args": ["playtest\\worker.py", "--download", "--model", "small"]
+			},
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Legacy: npm install",
+			"type": "shell",
+			"command": "npm",
+			"args": ["install"],
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Legacy: setup",
+			"type": "shell",
+			"command": "npm",
+			"args": ["run", "setup"],
+			"dependsOn": "Legacy: npm install",
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Legacy: start",
+			"type": "shell",
+			"command": "npm",
+			"args": ["start"],
+			"dependsOn": "Legacy: setup",
+			"isBackground": true,
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Legacy: test",
+			"type": "shell",
+			"command": "npm",
+			"args": ["test"],
+			"group": {
+				"kind": "build"
+			},
+			"problemMatcher": []
+		},
+		{
+			"label": "Lint: Prettier check",
+			"type": "shell",
+			"command": "npm",
+			"args": ["run", "lint"],
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Dev container: build image",
+			"type": "shell",
+			"command": "podman",
+			"args": ["build", "-t", "localhost/playtest-deck-dev:qt68", ".devcontainer"],
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		},
+		{
+			"label": "Dev container: build and test",
+			"type": "shell",
+			"command": "podman",
+			"args": [
+				"run",
+				"--rm",
+				"--userns=keep-id",
+				"--security-opt",
+				"label=disable",
+				"-v",
+				"${workspaceFolder}:/workspace",
+				"-w",
+				"/workspace",
+				"localhost/playtest-deck-dev:qt68",
+				"bash",
+				"-lc",
+				"npm install && cmake --preset dev && cmake --build --preset dev && ctest --preset dev --output-on-failure"
+			],
+			"dependsOn": "Dev container: build image",
+			"problemMatcher": [],
+			"group": {
+				"kind": "build"
+			}
+		}
+	]
+}
