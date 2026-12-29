@@ -1,0 +1,32 @@
+{
+	"schema": 2,
+	"project": "demo",
+	"id": "2026-12-27-003",
+	"label": "Demo",
+	"startedAt": "2026-12-27T02:00:00Z",
+	"endedAt": "2026-12-27T02:04:00Z",
+	"status": "complete",
+	"observations": [
+		{
+			"id": "001",
+			"kind": "bug",
+			"capturedAt": "2026-12-27T02:01:00Z",
+			"screenshots": [
+				{
+					"kind": "screenshot",
+					"capturedAt": "2026-12-27T02:01:00Z",
+					"screenshot": "screenshots/001-001.svg",
+					"screenshotStatus": "failed",
+					"screenshotError": "No display"
+				}
+			],
+			"gitStatus": "unavailable",
+			"recordingStatus": "saved",
+			"transcriptStatus": "failed",
+			"transcriptError": "Model unavailable",
+			"audio": "audio/001.wav",
+			"git": null
+		}
+	],
+	"git": null
+}

@@ -1,0 +1,33 @@
+{
+	"schema": 2,
+	"project": "demo",
+	"id": "2026-12-27-002",
+	"label": "Demo",
+	"startedAt": "2026-12-27T01:00:00Z",
+	"status": "active",
+	"observations": [
+		{
+			"id": "001",
+			"kind": "observation",
+			"capturedAt": "2026-12-27T01:01:00Z",
+			"screenshots": [
+				{
+					"kind": "screenshot",
+					"capturedAt": "2026-12-27T01:01:00Z",
+					"screenshot": "screenshots/001-001.svg",
+					"screenshotStatus": "pending"
+				},
+				{
+					"kind": "screenshot",
+					"capturedAt": "2026-12-27T01:01:05Z",
+					"screenshot": "screenshots/001-002.svg",
+					"screenshotStatus": "pending"
+				}
+			],
+			"gitStatus": "pending",
+			"recordingStatus": "none",
+			"transcriptStatus": "none"
+		}
+	],
+	"git": null
+}

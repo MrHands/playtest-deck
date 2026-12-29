@@ -1,0 +1,21 @@
+{
+	"schema": 1,
+	"project": "demo",
+	"id": "2026-12-26-001",
+	"label": "Demo",
+	"startedAt": "2026-12-26T00:00:00Z",
+	"status": "active",
+	"observations": [
+		{
+			"id": "001",
+			"kind": "observation",
+			"capturedAt": "2026-12-26T00:01:00Z",
+			"screenshot": "screenshots/001.png",
+			"screenshotStatus": "pending",
+			"gitStatus": "pending",
+			"recordingStatus": "none",
+			"transcriptStatus": "none"
+		}
+	],
+	"git": null
+}

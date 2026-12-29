@@ -1,0 +1,22 @@
+{
+	"version": 5,
+	"cmakeMinimumRequired": { "major": 3, "minor": 24, "patch": 0 },
+	"configurePresets": [
+		{
+			"name": "dev",
+			"displayName": "Native capture probe",
+			"generator": "Ninja",
+			"binaryDir": "${sourceDir}/tmp/native-build",
+			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "BUILD_TESTING": "ON" }
+		}
+	],
+	"buildPresets": [{ "name": "dev", "configurePreset": "dev" }],
+	"testPresets": [
+		{
+			"name": "dev",
+			"configurePreset": "dev",
+			"environment": { "QT_QPA_PLATFORM": "offscreen" },
+			"output": { "outputOnFailure": true }
+		}
+	]
+}

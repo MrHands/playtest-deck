@@ -1,0 +1,136 @@
+# Capture Evidence Matrix
+
+## Qualification Rules
+
+Phase 1 is an experiment, not a platform support announcement. Source inspection, synthetic tests,
+compilation and physical desktop checks are different evidence. Do not advance to capture-dependent
+product work until the supported mode meets the exit criteria. No continuous video is written.
+
+## Hosts
+
+| Host          | OS / compositor                           | Toolchain             | Scaling                                    | Evidence                                                                |
+| ------------- | ----------------------------------------- | --------------------- | ------------------------------------------ | ----------------------------------------------------------------------- |
+| Local Windows | Windows 10, build 19045 / DWM             | MSVC 19.38, Qt 6.11.0 | DPR 1.5; 3840x2160 display, 960x540 target | Native window/display and hidden-probe checks passed; Qt 6.8.x untested |
+| Bazzite       | Unavailable / KDE Plasma Wayland intended | Qt 6.8.x intended     | Not observed                               | Physical checks pending                                                 |
+| Fedora KDE    | Unavailable / KDE Plasma Wayland intended | Qt 6.8.x intended     | Not observed                               | Secondary coverage pending                                              |
+
+## Candidate Backends
+
+| Candidate                       | Source selection and permissions                                                                      | Stream / restoration                                                                        | Current scope                                                                                                                      |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Native Windows Graphics Capture | Probe explicitly selects an HWND or HMONITOR; system border is not disabled; policy remains in effect | One capture session, bounded frame pool; Stop releases source; no saved authorization       | Preferred experimental path on this tested Windows desktop; stable selected window/display only                                    |
+| Qt Multimedia on Windows        | `QScreenCapture` display or `QWindowCapture` enumerated window                                        | Persistent `QMediaCaptureSession`; per-shot mode tears it down                              | Window comparison passed; display comparison failed target-corner validation; source age unknown                                   |
+| Qt Multimedia on Wayland        | Portal chooses the display; Qt's `setScreen()` cannot choose or identify it                           | Qt 6.8 portal uses `persist_mode=0`; repeated starts may prompt again; no restore-token API | Narrow experimental mode: one explicitly portal-selected display, with source-pixel bounds revalidated manually each authorization |
+
+Qt 6.8's portal path requests `types=1`, `multiple=false`: displays only. Do not expose a false
+preselected-window promise on Wayland. A direct ScreenCast portal adapter is needed if selected
+windows, restore tokens or capture-native timestamps are required. No full-desktop fallback is
+implemented when a source, permission or rectangle fails.
+
+## Timing And Freshness
+
+- The probe holds one latest image, one optional in-flight Qt conversion, and the last frozen crop.
+- Windows readback uses a bounded WGC frame pool; source resize requires reselection.
+- A hidden capture waits for a new frame after a 250 ms compositor settling interval. That interval
+  is not proof of exclusion; inspect changing-target evidence separately.
+- `commandToFrameMs` includes hiding, settling and any cold authorization/startup time.
+- `deliveryAgeMs` is age since image delivery to the application, not capture age.
+- Native WGC `SystemRelativeTime` can be compared with QPC; `sourceAgeUs` records that comparison.
+- WGC readback and GPU waits run on a dedicated worker. A future presentation timestamp up to 50 ms
+  ahead is held in one bounded slot until its instant; it is never reported with a negative age.
+  Frames older than 250 ms, further-future timestamps and non-increasing timestamps fail.
+- Qt frame timestamps are not generally absolute source timestamps. DXGI native presentation time is
+  discarded; PipeWire's Qt 6.8 path emits frames without assigning source timestamps. Qt path
+  metrics report unknown source age as `-1`, never as zero-latency capture.
+- Invalid frames, geometry changes, non-increasing known timestamps and capture timeout fail
+  visibly. Strict source-age rejection on the Qt portal path remains unqualified. A static image is
+  not, on its own, evidence that a source is stale.
+
+## Checks
+
+| Scenario                            | Windows native WGC                                                                                    | Windows Qt path                                            | Bazzite portal                                            | Fedora portal                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- | --------------------------------------------------------- | ------------------------------- |
+| Ten changing frames, probe excluded | Passed window/display; actual hidden-probe window check passed                                        | Window passed without deck; display failed                 | Pending                                                   | Pending                         |
+| Known source-pixel rectangle        | Passed synthetic PNG pixel checks and native window/display crop checks                               | Window passed; display corner failure blocks qualification | Synthetic only; desktop pending                           | Synthetic only; desktop pending |
+| Persistent versus per-shot latency  | Measured for window and display, see below                                                            | Measured for window only                                   | Pending                                                   | Pending                         |
+| Consent / cancel / re-prompt        | Pending                                                                                               | Pending                                                    | Pending                                                   | Pending                         |
+| Revoke permission / stop sharing    | Ten repeated per-shot releases/restarts passed; OS revocation/indicator check pending                 | Per-shot teardown/restart passed; OS checks pending        | Pending                                                   | Pending                         |
+| Source closes / geometry changes    | Generated target destruction and resize rejected, no final image saved                                | Pending                                                    | Pending                                                   | Pending                         |
+| Covered / minimized / fullscreen    | Covered and Qt-fullscreen target passed; minimized source rejected; exclusive-fullscreen game pending | Pending                                                    | Pending                                                   | Pending                         |
+| Restart / authorization restoration | No restoration implemented; pending OS check                                                          | Pending                                                    | Qt 6.8 has no persistence token; physical prompts pending | Same                            |
+| Fractional or mixed DPI             | DPR 1.5 passed; mixed-monitor and scale-change checks pending                                         | Window DPR 1.5 passed; other checks pending                | Pending                                                   | Pending                         |
+
+## Observed Windows Timing
+
+These are individual development runs on the host above, not performance guarantees. Each row
+accepted ten different generated-target frames. Warm figures exclude the initial cold frame. The
+direct verification harness does not include the UI's deliberate 250 ms hiding interval.
+
+| Backend / source | Persistent cold first frame | Persistent warm range (median) | Per-shot range (median, all ten) | Native presentation age |
+| ---------------- | --------------------------- | ------------------------------ | -------------------------------- | ----------------------- |
+| WGC window       | 413 ms                      | 32-96 ms (64 ms)               | 233-329 ms (246.5 ms)            | Persistent 3.7-18.3 ms  |
+| WGC display      | 297 ms                      | 45-88 ms (51 ms)               | 253-326 ms (279.5 ms)            | Persistent 20.0-45.4 ms |
+| Qt window        | 460 ms                      | 5-68 ms (55 ms)                | 194-508 ms (211 ms)              | Unknown; reported as -1 |
+| Qt display       | Failed target-corner check  | Not qualified                  | Failed target-corner check       | Unknown                 |
+
+The actual hidden-probe WGC run also passed ten captures and a saved PNG/JSON round trip. It
+measured 529 ms for the first command and 253-271 ms thereafter, including the 250 ms settling
+interval; native presentation age was 3.2-16.5 ms. Only the final already-cropped image and metrics
+were written, into an auto-cleaned temporary directory. No real sessions were opened.
+
+Evidence supports persistent native WGC for the tested Windows mode. Do not select the Qt display
+path as a fallback for a WGC failure. Investigate its target-corner mismatch before relying on it.
+The tested fullscreen source was a Qt test window, not a game using exclusive fullscreen or
+protected graphics. Human permission/indicator checks remain pending on all platforms.
+
+## Reproducible Desktop Procedure
+
+Build as described in the README. Use an output folder outside `playtests/` and never point the
+probe at legacy sessions.
+
+1. Launch `playtest-deck-probe --pattern` in a separate process. It displays four coloured corners,
+   binary frame counter, text counter and moving bar.
+2. Launch the probe normally. Select that target's WGC window on Windows, or explicitly authorize
+   the intended display in the Wayland portal. Set source-pixel X/Y/width/height. Do not interpret
+   logical screen coordinates as pixels.
+3. Start sharing. Record the observed permission dialog, border or compositor indicator, source
+   dimensions, scaling, OS, compositor and Qt version. The probe log shows sharing state.
+4. Capture and save ten individual crops, inspecting each changing counter and ensuring the probe
+   does not appear. Then run Ten hidden captures for timing. Only that batch's final frozen cropped
+   PNG is saved; JSON contains metrics for its accepted frames. The source stream is never encoded
+   to disk. Repeat with persistent mode unchecked.
+5. Test covered, minimized, fullscreen and closed sources independently. Revoke permission, stop and
+   restart sharing, restart the application, change scaling, and cancel the portal picker. Capture
+   any failure messages. Never substitute a different display to make a failure pass.
+6. Stop sharing explicitly and verify the OS indicator ends. Record actual results in this table.
+
+Windows-only automated desktop checks `--verify-wgc` and `--verify-qt` open their own frameless
+changing target without opening the deck. They check ten different frames, all four corner colours,
+and every pixel of a known crop against its source frame. Add `--per-shot` to restart authorization
+between frames. These commands exercise an actual interactive desktop and must not be added to
+headless CTest. They are narrower than a game, physical permission or user-operated hidden-probe
+test. The corresponding `--verify-wgc-display` and `--verify-qt-display` flags capture the target's
+monitor, validate its known source-pixel location, and write no desktop files.
+
+`--verify-wgc --covered` covers the generated target with another generated window;
+`--verify-wgc --fullscreen-target` uses a Qt fullscreen target. `--smoke-wgc` exercises the actual
+hide/capture/preview/save path, using only generated pixels and temporary output. Adding
+`--close-target`, `--resize-target` or `--minimize-target` to that smoke command is an intentional
+negative test: expected exit code 1, an explicit source-loss/size error, and no final image saved.
+
+## Source Evidence
+
+The Qt 6.8 source tree inspected was commit `6d884928ff3224c560e9edea601c581b2ea9f131`:
+
+- [Portal implementation](https://github.com/qt/qtmultimedia/blob/6d884928ff3224c560e9edea601c581b2ea9f131/src/multimedia/pipewire/qpipewire_screencapturehelper.cpp):
+  ScreenCast CreateSession, SelectSources, Start, OpenPipeWireRemote; no persistent authorization
+  requested.
+- [Screen capture limitations](https://github.com/qt/qtmultimedia/blob/6d884928ff3224c560e9edea601c581b2ea9f131/src/multimedia/recording/qscreencapture-limitations.qdocinc):
+  experimental Wayland, FFmpeg backend, portal and PipeWire requirements.
+- [Windows DXGI screen path](https://github.com/qt/qtmultimedia/blob/6d884928ff3224c560e9edea601c581b2ea9f131/src/plugins/multimedia/ffmpeg/qffmpegscreencapture_dxgi.cpp).
+- [Windows WGC window path](https://github.com/qt/qtmultimedia/blob/6d884928ff3224c560e9edea601c581b2ea9f131/src/plugins/multimedia/ffmpeg/qffmpegwindowcapture_uwp.cpp)
+  and GDI fallback in `qgdiwindowcapture.cpp`.
+- [Qt frame grabber timing](https://github.com/qt/qtmultimedia/blob/6d884928ff3224c560e9edea601c581b2ea9f131/src/plugins/multimedia/ffmpeg/qffmpegsurfacecapturegrabber.cpp):
+  elapsed grabber time, not native presentation time.
+- Installed Qt 6.11.0 headers and local `qscreencapture.html` / `qwindowcapture.html` were also
+  inspected. Newer installed documentation is not evidence that Qt 6.8 binaries were tested.

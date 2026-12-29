@@ -1,0 +1,41 @@
+{
+	"schema": 2,
+	"project": "demo",
+	"id": "2026-12-27-001",
+	"label": "Demo",
+	"startedAt": "2026-12-27T00:00:00Z",
+	"endedAt": "2026-12-27T00:05:00Z",
+	"status": "complete",
+	"observations": [
+		{
+			"id": "001",
+			"kind": "bug",
+			"capturedAt": "2026-12-27T00:01:00Z",
+			"screenshots": [
+				{
+					"kind": "screenshot",
+					"capturedAt": "2026-12-27T00:01:00Z",
+					"screenshot": "screenshots/001-001.svg",
+					"screenshotStatus": "saved"
+				},
+				{
+					"kind": "screenshot",
+					"capturedAt": "2026-12-27T00:01:05Z",
+					"screenshot": "screenshots/001-002.svg",
+					"screenshotStatus": "saved"
+				}
+			],
+			"gitStatus": "saved",
+			"recordingStatus": "none",
+			"transcriptStatus": "none",
+			"git": {
+				"revision": "abc123",
+				"dirty": false
+			}
+		}
+	],
+	"git": {
+		"revision": "abc123",
+		"dirty": false
+	}
+}

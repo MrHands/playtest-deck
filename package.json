@@ -16,6 +16,7 @@
 		"lint:fix": "npm run lint:code:fix",
 		"lint:code": "prettier --check .",
 		"lint:code:file": "prettier --check",
+		"lint:code:file:fix": "prettier --write",
 		"lint:code:fix": "prettier --write ."
 	},
 	"devDependencies": {

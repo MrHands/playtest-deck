@@ -109,3 +109,56 @@ the source. The capture server needs your desktop.
 
 Run `npm test`. The FFmpeg integration test uses a synthetic tone and skips when FFmpeg is missing.
 Other tests use temporary directories and simulated devices. GitHub Actions runs the suite on Linux.
+
+### Native capture probe (migration Phase 1)
+
+The legacy recorder above remains the usable application. The new `native/` code is an isolated
+C++20 / Qt 6.8.x Widgets capture experiment, not a replacement deck. It does not read configuration
+or sessions, activate a microphone, install startup entries or run a control server.
+
+Install a matching C++20 compiler, CMake 3.24+, Ninja, and Qt 6.8.x with Core, Gui, Widgets,
+Multimedia, Concurrent and Test. On Windows run in an x64 MSVC 2022 developer terminal with a
+Windows 10 SDK including C++/WinRT. Set `CMAKE_PREFIX_PATH` to your Qt kit; keep local paths out of
+tracked presets. On Wayland use Qt's FFmpeg multimedia backend with PipeWire and the KDE ScreenCast
+desktop portal available in the same graphical session.
+
+```sh
+cmake --preset dev
+cmake --build --preset dev
+ctest --preset dev --output-on-failure
+```
+
+Build output is under ignored `tmp/native-build`. With Ninja, run
+`tmp/native-build/native/playtest-deck-probe` (append `.exe` on Windows). Make the selected Qt kit's
+`bin` directory available on `PATH` when running Windows executables. Set `QT_MEDIA_BACKEND=ffmpeg`
+for the multimedia comparison path. The default CMake configure rejects Qt 6.9+;
+`-DDECK_ALLOW_NEWER_QT=ON` allows explicitly unqualified development checks only.
+
+Run the probe with `--pattern` in a second process to display a deterministic changing target.
+Select a window/display, specify a rectangle in **source pixels**, start sharing and capture with
+the probe hidden. Save writes only the cropped frozen PNG and a metrics JSON sidecar to your chosen
+location. Use a disposable folder outside legacy `playtests/`. Stop sharing releases the source.
+Per-shot mode tears down the stream after every capture. No video is written.
+
+`--smoke-test` runs ten synthetic captures and verifies a PNG/JSON save in an auto-cleaned temporary
+directory. It is safe offscreen and does not enumerate desktop sources. `--smoke-wgc` exercises the
+actual hidden probe with a generated Windows target and the same temporary save verification. Add
+`--close-target`, `--resize-target` or `--minimize-target` for negative checks (expected exit 1, no
+final image saved). `--verify-wgc` and `--verify-qt` are **interactive Windows desktop checks**, not
+headless tests; they open a generated target, verify ten changing frames, corners and a known pixel
+crop, then print JSON and exit. Add `--per-shot` for the cold-start comparison. They do not prove
+physical consent, full-screen games or hardware behaviour. `--verify-wgc-display` and
+`--verify-qt-display` exercise the display containing the generated target, validating its known
+source-pixel location without saving the desktop. See [capture evidence](docs/capture-matrix.md) for
+precise limitations, pending platform checks and the manual procedure, and
+[migration status](docs/migration-status.md) for observed verification results.
+
+Native style is configured in `.clang-format` and `.clang-tidy`: Allman braces, tabs, `.hpp`,
+type-aligned pointers, system-before-local sorted includes, multiline call endings, and
+`m_`/`s_`/`c_` names. Use clang-format 19+ with `--dry-run --Werror` on native `.cpp`/`.hpp` files;
+run `clang-tidy -p tmp/native-build <native-source.cpp>` in the matching compiler environment. The
+build exports `compile_commands.json`. Dependency naming warnings are not project violations.
+
+The eventual background application will be a tray-resident `QApplication` in the user's logged-in
+desktop session, with one opt-in startup mechanism per installation. It will not be a machine-wide
+daemon and will not capture before sign-in. Startup and tray behaviour are later migration phases.
