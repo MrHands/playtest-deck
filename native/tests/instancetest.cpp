@@ -1,12 +1,15 @@
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QUuid>
 
+#include "diagnosticsdialog.hpp"
 #include "instancetest.hpp"
 #include "localcommandclient.hpp"
 #include "localcommandserver.hpp"
@@ -146,6 +149,53 @@ void InstanceTest::requestsAreBoundedValidatedAndIdempotent()
 	QVERIFY(!oversizeResponse.value(QStringLiteral("accepted")).toBool());
 	QCOMPARE(handlerCalls, 2);
 	server.close();
+}
+
+void InstanceTest::diagnosticsDialogGeneratesLaunchersForAllProjects()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	QJsonObject firstProject;
+	firstProject.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+	QJsonObject secondProject;
+	secondProject.insert(QStringLiteral("label"), QStringLiteral("Second"));
+	QJsonObject projectsObject;
+	projectsObject.insert(QStringLiteral("demo"), firstProject);
+	projectsObject.insert(QStringLiteral("second"), secondProject);
+	QJsonObject recording;
+	recording.insert(QStringLiteral("maxSeconds"), 30);
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	config.insert(QStringLiteral("projects"), projectsObject);
+	config.insert(QStringLiteral("recording"), recording);
+	const QString configPath = QDir(temporary.path()).filePath(QStringLiteral("config.json"));
+	QFile file(configPath);
+	QVERIFY(file.open(QIODevice::WriteOnly));
+	file.write(QJsonDocument(config).toJson());
+	file.close();
+	deck::ProjectStore projects;
+	QString error;
+	QVERIFY2(projects.load(configPath, &error), qPrintable(error));
+
+	DiagnosticsDialog dialog(&projects, {}, {}, nullptr);
+	dialog.generateLaunchers();
+	const QDir output(QDir(projects.dataDirectory()).filePath(QStringLiteral("mirabox")));
+	QVERIFY(QFileInfo::exists(output.filePath(QStringLiteral("start-demo.sh"))));
+	QVERIFY(QFileInfo::exists(output.filePath(QStringLiteral("start-second.sh"))));
+	QFile tsv(output.filePath(QStringLiteral("buttons.tsv")));
+	QVERIFY(tsv.open(QIODevice::ReadOnly));
+	const QString tsvContent = QString::fromUtf8(tsv.readAll());
+	QVERIFY(tsvContent.contains(QStringLiteral("start-demo\t")));
+	QVERIFY(tsvContent.contains(QStringLiteral("start-second\t")));
+	QString launcherStatus;
+	for (QLabel* label : dialog.findChildren<QLabel*>())
+	{
+		if (label->text().contains(QStringLiteral("Generated")))
+		{
+			launcherStatus = label->text();
+		}
+	}
+	QVERIFY2(launcherStatus.contains(output.path()), qPrintable(launcherStatus));
 }
 
 void InstanceTest::trayFallbackKeepsWindowUsable()

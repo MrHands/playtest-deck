@@ -1,5 +1,6 @@
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -174,6 +175,69 @@ void AudioTest::workerAdapterReportsMissingExecutable()
 	QVERIFY(!outcome.m_ok);
 	QVERIFY(outcome.m_error.contains(QStringLiteral("failed to start")));
 	QVERIFY(!adapter.isProcessRunning());
+}
+
+void AudioTest::workerScriptPathResolvesWorkingBundledAndFallbackLocations()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	const QString working = root.filePath(QStringLiteral("working directory"));
+	const QString application = root.filePath(QStringLiteral("app/bin"));
+	const QString workingWorker = QDir(working).filePath(QStringLiteral("playtest/worker.py"));
+	const QString applicationWorker =
+		QDir(application).filePath(QStringLiteral("playtest/worker.py"));
+	const QString bundledWorker =
+		QDir(application).filePath(QStringLiteral("../share/playtest-deck/worker.py"));
+	const auto writeMarker = [](const QString& path)
+	{
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write("worker");
+	};
+	QVERIFY(QDir().mkpath(working));
+	QVERIFY(QDir().mkpath(application));
+	const bool hadOverride = qEnvironmentVariableIsSet("PLAYTEST_WORKER");
+	const QByteArray previousOverride = qgetenv("PLAYTEST_WORKER");
+	const QString configured = root.filePath(QStringLiteral("explicit/worker.py"));
+	qputenv("PLAYTEST_WORKER", configured.toUtf8());
+	QCOMPARE(deck::WorkerAdapter::resolveScriptPath(application, working), configured);
+	if (hadOverride)
+	{
+		qputenv("PLAYTEST_WORKER", previousOverride);
+	}
+	else
+	{
+		qunsetenv("PLAYTEST_WORKER");
+	}
+
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(workingWorker).absoluteFilePath()
+	);
+	writeMarker(workingWorker);
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(workingWorker).absoluteFilePath()
+	);
+	QVERIFY(QFile::remove(workingWorker));
+	writeMarker(applicationWorker);
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(applicationWorker).absoluteFilePath()
+	);
+	QVERIFY(QFile::remove(applicationWorker));
+	writeMarker(bundledWorker);
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(bundledWorker).absoluteFilePath()
+	);
+	QVERIFY(QFile::remove(bundledWorker));
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(workingWorker).absoluteFilePath()
+	);
 }
 
 void AudioTest::transcriptionQueueSerializesOrdersAndRetries()

@@ -9,5 +9,6 @@ private slots:
 	void wavHeaderIsWellFormedAndBounded();
 	void workerAdapterRoundTripsOfflineMalformedAndCrashRecovery();
 	void workerAdapterReportsMissingExecutable();
+	void workerScriptPathResolvesWorkingBundledAndFallbackLocations();
 	void transcriptionQueueSerializesOrdersAndRetries();
 };

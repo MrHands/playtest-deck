@@ -202,9 +202,15 @@ Aliases `start-<project>`, `capture`, `love` and `end-test` are preserved. `repo
 `REPORT.md` and `observations.jsonl` through the native local-command path without a browser, Node
 or HTTP token. The native `Review sessions` window reads legacy schema 1/2 sessions read-only, edits
 schema 3 text/media revisions, retries failed transcriptions and opens session folders.
-`LauncherGenerator` produces Linux wrappers, icons and `buttons.tsv` with absolute relocatable paths
-and separate executable/argument fields; regenerate after moving an installation and assign MiraBox
-**Run program** keys manually (the Bug button now invokes Report Bug, not the old spoken bug note).
+`Diagnostics` includes **Generate MiraBox launchers**, which uses `LauncherGenerator` to write Linux
+wrappers, icons and `buttons.tsv` with absolute relocatable paths and separate executable/argument
+fields for every configured project under `<native data directory>/mirabox`. Regenerate after moving
+an installation and assign MiraBox **Run program** keys manually (the Bug button now invokes Report
+Bug, not the old spoken bug note). The native app locates the retained `playtest/worker.py` from the
+current working directory, beside the executable, or from the packaged
+`../share/playtest-deck/worker.py` layout; set `PLAYTEST_WORKER` to override it. The packaged layout
+is staged only until gate G3 is verified on a clean account.
+
 `ShortcutManager` reports unavailable/denied/conflicting bindings visibly and the CLI remains usable
 when Wayland denies global shortcuts.
 

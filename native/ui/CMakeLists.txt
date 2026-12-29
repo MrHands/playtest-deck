@@ -24,7 +24,7 @@ target_sources(
     diagnosticsdialog.cpp
 )
 target_include_directories(deck-ui PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(deck-ui PUBLIC deck-core deck-ipc deck-capture deck-audio Qt6::Widgets Qt6::Network)
+target_link_libraries(deck-ui PUBLIC deck-core deck-ipc deck-cli deck-capture deck-audio Qt6::Widgets Qt6::Network)
 if(MSVC)
     target_compile_options(deck-ui PRIVATE /W4 /permissive- /bigobj)
 endif()

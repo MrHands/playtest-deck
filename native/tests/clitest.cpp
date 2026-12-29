@@ -1,8 +1,14 @@
+#include <QCoreApplication>
 #include <QDir>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalSocket>
+#include <QProcess>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -22,6 +28,72 @@
 
 namespace
 {
+	struct ProcessResult
+	{
+		bool m_started = false;
+		bool m_finished = false;
+		int m_exitCode = -1;
+		QByteArray m_stdout;
+		QByteArray m_stderr;
+	};
+
+	ProcessResult runProcess(
+		const QString& program,
+		const QStringList& arguments,
+		const QString& workingDirectory,
+		const QProcessEnvironment& environment,
+		int timeoutMs = 5000
+	)
+	{
+		ProcessResult result;
+		QProcess process;
+		process.setProgram(program);
+		process.setArguments(arguments);
+		process.setWorkingDirectory(workingDirectory);
+		process.setProcessEnvironment(environment);
+		process.start();
+		result.m_started = process.waitForStarted(timeoutMs);
+		if (!result.m_started)
+		{
+			result.m_stderr = process.errorString().toUtf8();
+			return result;
+		}
+		QElapsedTimer timer;
+		timer.start();
+		while (process.state() != QProcess::NotRunning && timer.elapsed() < timeoutMs)
+		{
+			QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+			process.waitForFinished(10);
+		}
+		if (process.state() == QProcess::NotRunning)
+		{
+			result.m_finished = true;
+			result.m_exitCode = process.exitCode();
+		}
+		else
+		{
+			process.kill();
+			process.waitForFinished(1000);
+		}
+		result.m_stdout = process.readAllStandardOutput();
+		result.m_stderr = process.readAllStandardError();
+		return result;
+	}
+
+	bool copyExecutable(const QString& source, const QString& destination)
+	{
+		if (!QFile::copy(source, destination))
+		{
+			return false;
+		}
+		QFile::setPermissions(
+			destination,
+			QFile::permissions(source) | QFileDevice::ExeOwner | QFileDevice::ExeGroup |
+				QFileDevice::ExeOther
+		);
+		return true;
+	}
+
 	struct CliFixture
 	{
 		CliFixture()
@@ -371,6 +443,203 @@ void CliTest::launcherGeneratorWritesRelocatableAbsolutePaths()
 	QVERIFY(
 		deck::LauncherGenerator::shellQuote(QStringLiteral("a'b c")).startsWith(QLatin1Char('\''))
 	);
+}
+
+void CliTest::launcherGeneratorIncludesEveryConfiguredProject()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QString output = QDir(temporary.path()).filePath(QStringLiteral("mirabox"));
+	const QString cli = QDir(temporary.path()).filePath(QStringLiteral("playtest-deck-cli"));
+	QString error;
+	QVERIFY2(
+		deck::LauncherGenerator::generate(
+			output, cli, QStringList{QStringLiteral("demo"), QStringLiteral("second")}, &error
+		),
+		qPrintable(error)
+	);
+	const QDir directory(output);
+	QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("start-demo.sh"))));
+	QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("start-second.sh"))));
+	QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("start-demo.sh.junk"))));
+	QFile tsv(directory.filePath(QStringLiteral("buttons.tsv")));
+	QVERIFY(tsv.open(QIODevice::ReadOnly));
+	const QString tsvContent = QString::fromUtf8(tsv.readAll());
+	QVERIFY(tsvContent.contains(QStringLiteral("start-demo\t")));
+	QVERIFY(tsvContent.contains(QStringLiteral("start-second\t")));
+	QVERIFY(tsvContent.contains(QStringLiteral("\t'start' 'demo'\t")));
+	QVERIFY(tsvContent.contains(QStringLiteral("\t'start' 'second'\t")));
+	QCOMPARE(tsvContent.split(QLatin1Char('\n'), Qt::SkipEmptyParts).size(), 10);
+	QVERIFY(!deck::LauncherGenerator::generate(
+		output, cli, QStringList{QStringLiteral("demo"), QStringLiteral("../bad")}, &error
+	));
+	QVERIFY(!deck::LauncherGenerator::generate(output, cli, QStringList{}, &error));
+}
+
+void CliTest::cliAndLaunchersWorkFromAnotherDirectoryWithUnicodePaths()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QString root = temporary.path();
+	const QString installDirectory =
+		QDir(root).filePath(QStringLiteral("install path α with space"));
+	const QString workingDirectory = QDir(root).filePath(QStringLiteral("working directory β"));
+	const QString launcherDirectory = QDir(root).filePath(QStringLiteral("launchers γ with space"));
+	QVERIFY(QDir().mkpath(installDirectory));
+	QVERIFY(QDir().mkpath(workingDirectory));
+	QVERIFY(QDir().mkpath(launcherDirectory));
+
+	const QString cliSource = QStringLiteral(DECK_CLI_EXECUTABLE);
+	QVERIFY2(QFileInfo::exists(cliSource), qPrintable(cliSource));
+#ifdef Q_OS_WIN
+	const QString cliName = QStringLiteral("playtest deck-cli.exe");
+#else
+	const QString cliName = QStringLiteral("playtest deck-cli");
+#endif
+	const QString cli = QDir(installDirectory).filePath(cliName);
+	QVERIFY(copyExecutable(cliSource, cli));
+
+	deck::LocalCommandServer server;
+	server.setEndpointName(
+		QStringLiteral("playtest-deck-cli-integration-") +
+		QUuid::createUuid().toString(QUuid::WithoutBraces)
+	);
+	QString error;
+	QVERIFY2(server.listen(&error), qPrintable(error));
+	QVector<QJsonObject> received;
+	server.setHandler(
+		[&received](const QJsonObject& request)
+		{
+			received.append(request);
+			QJsonObject response;
+			response.insert(QStringLiteral("accepted"), true);
+			response.insert(QStringLiteral("command"), request.value(QStringLiteral("command")));
+			response.insert(QStringLiteral("project"), request.value(QStringLiteral("project")));
+			return response;
+		}
+	);
+	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+	environment.remove(QStringLiteral("PLAYTEST_DECK_ENDPOINT"));
+
+	ProcessResult status = runProcess(
+		cli,
+		{QStringLiteral("--endpoint"), server.endpointName(), QStringLiteral("status")},
+		workingDirectory,
+		environment
+	);
+	QVERIFY2(status.m_finished, qPrintable(QString::fromUtf8(status.m_stderr)));
+	QCOMPARE(status.m_exitCode, 0);
+	const QJsonObject statusObject = QJsonDocument::fromJson(status.m_stdout).object();
+	QVERIFY(statusObject.value(QStringLiteral("accepted")).toBool());
+	QCOMPARE(statusObject.value(QStringLiteral("command")).toString(), QStringLiteral("status"));
+	QCOMPARE(received.size(), 1);
+
+	environment.insert(QStringLiteral("PLAYTEST_DECK_ENDPOINT"), server.endpointName());
+	const QStringList retryArguments{
+		QStringLiteral("--request-id"),
+		QStringLiteral("retry-before-timeout"),
+		QStringLiteral("start"),
+		QStringLiteral("demo")
+	};
+	const ProcessResult first = runProcess(cli, retryArguments, workingDirectory, environment);
+	QVERIFY2(first.m_finished, qPrintable(QString::fromUtf8(first.m_stderr)));
+	QCOMPARE(first.m_exitCode, 0);
+	const QJsonObject firstObject = QJsonDocument::fromJson(first.m_stdout).object();
+	QVERIFY(firstObject.value(QStringLiteral("accepted")).toBool());
+	QCOMPARE(
+		firstObject.value(QStringLiteral("id")).toString(), QStringLiteral("retry-before-timeout")
+	);
+	QVERIFY(!firstObject.value(QStringLiteral("stale")).toBool());
+	QCOMPARE(received.size(), 2);
+
+	const ProcessResult retried = runProcess(cli, retryArguments, workingDirectory, environment);
+	QVERIFY2(retried.m_finished, qPrintable(QString::fromUtf8(retried.m_stderr)));
+	QCOMPARE(retried.m_exitCode, 0);
+	const QJsonObject retriedObject = QJsonDocument::fromJson(retried.m_stdout).object();
+	QVERIFY(retriedObject.value(QStringLiteral("accepted")).toBool());
+	QVERIFY(retriedObject.value(QStringLiteral("stale")).toBool());
+	QCOMPARE(
+		retriedObject.value(QStringLiteral("id")).toString(), QStringLiteral("retry-before-timeout")
+	);
+	QCOMPARE(received.size(), 2);
+
+	const ProcessResult distinct = runProcess(
+		cli,
+		{QStringLiteral("--request-id"), QStringLiteral("next-press"), QStringLiteral("dictate")},
+		workingDirectory,
+		environment
+	);
+	QVERIFY2(distinct.m_finished, qPrintable(QString::fromUtf8(distinct.m_stderr)));
+	QCOMPARE(distinct.m_exitCode, 0);
+	const QJsonObject distinctObject = QJsonDocument::fromJson(distinct.m_stdout).object();
+	QVERIFY(distinctObject.value(QStringLiteral("accepted")).toBool());
+	QVERIFY(!distinctObject.value(QStringLiteral("stale")).toBool());
+	QCOMPARE(distinctObject.value(QStringLiteral("id")).toString(), QStringLiteral("next-press"));
+	QCOMPARE(received.size(), 3);
+
+	const ProcessResult malformed =
+		runProcess(cli, {QStringLiteral("not-a-command")}, workingDirectory, environment);
+	QVERIFY(malformed.m_finished);
+	QCOMPARE(malformed.m_exitCode, 2);
+	QCOMPARE(received.size(), 3);
+
+#ifndef Q_OS_WIN
+	QVERIFY2(
+		deck::LauncherGenerator::generate(launcherDirectory, cli, QStringLiteral("demo"), &error),
+		qPrintable(error)
+	);
+	const ProcessResult started = runProcess(
+		QDir(launcherDirectory).filePath(QStringLiteral("start-demo.sh")),
+		{},
+		workingDirectory,
+		environment
+	);
+	QVERIFY2(started.m_finished, qPrintable(QString::fromUtf8(started.m_stderr)));
+	QCOMPARE(started.m_exitCode, 0);
+	const QJsonObject startedObject = QJsonDocument::fromJson(started.m_stdout).object();
+	QVERIFY(startedObject.value(QStringLiteral("accepted")).toBool());
+	QCOMPARE(received.last().value(QStringLiteral("command")).toString(), QStringLiteral("start"));
+	QCOMPARE(received.last().value(QStringLiteral("project")).toString(), QStringLiteral("demo"));
+	QCOMPARE(received.size(), 4);
+	const QString firstWrapperId = received.last().value(QStringLiteral("id")).toString();
+	QVERIFY(!firstWrapperId.isEmpty());
+
+	const ProcessResult captured = runProcess(
+		QDir(launcherDirectory).filePath(QStringLiteral("capture.sh")),
+		{},
+		workingDirectory,
+		environment
+	);
+	QVERIFY2(captured.m_finished, qPrintable(QString::fromUtf8(captured.m_stderr)));
+	QCOMPARE(captured.m_exitCode, 0);
+	QCOMPARE(
+		received.last().value(QStringLiteral("command")).toString(), QStringLiteral("screenshot")
+	);
+	QCOMPARE(received.size(), 5);
+	const QString secondWrapperId = received.last().value(QStringLiteral("id")).toString();
+	QVERIFY(!secondWrapperId.isEmpty());
+	QVERIFY(firstWrapperId != secondWrapperId);
+#endif
+
+#ifdef DECK_LAUNCHER_EXECUTABLE
+	const QString launcherSource = QStringLiteral(DECK_LAUNCHER_EXECUTABLE);
+	QVERIFY2(QFileInfo::exists(launcherSource), qPrintable(launcherSource));
+#ifdef Q_OS_WIN
+	const QString launcherName = QStringLiteral("playtest deck-launcher.exe");
+#else
+	const QString launcherName = QStringLiteral("playtest deck-launcher");
+#endif
+	const QString launcher = QDir(installDirectory).filePath(launcherName);
+	QVERIFY(copyExecutable(launcherSource, launcher));
+	const int beforeLauncher = received.size();
+	const ProcessResult launched =
+		runProcess(launcher, {QStringLiteral("status")}, workingDirectory, environment);
+	QVERIFY2(launched.m_finished, qPrintable(QString::fromUtf8(launched.m_stderr)));
+	QCOMPARE(launched.m_exitCode, 0);
+	QCOMPARE(received.size(), beforeLauncher + 1);
+	QCOMPARE(received.last().value(QStringLiteral("command")).toString(), QStringLiteral("status"));
+#endif
+	server.close();
 }
 
 void CliTest::shortcutManagerReportsVisibleUnavailabilityAndConflicts()

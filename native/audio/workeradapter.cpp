@@ -1,3 +1,5 @@
+#include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -39,6 +41,30 @@ namespace deck
 	WorkerAdapter::~WorkerAdapter()
 	{
 		close();
+	}
+
+	QString WorkerAdapter::resolveScriptPath(
+		const QString& applicationDirectory, const QString& workingDirectory
+	)
+	{
+		const QString configured = qEnvironmentVariable("PLAYTEST_WORKER");
+		if (!configured.isEmpty())
+		{
+			return configured;
+		}
+		const QStringList candidates{
+			QDir(workingDirectory).filePath(QStringLiteral("playtest/worker.py")),
+			QDir(applicationDirectory).filePath(QStringLiteral("playtest/worker.py")),
+			QDir(applicationDirectory).filePath(QStringLiteral("../share/playtest-deck/worker.py"))
+		};
+		for (const QString& candidate : candidates)
+		{
+			if (QFileInfo::exists(candidate))
+			{
+				return QFileInfo(candidate).absoluteFilePath();
+			}
+		}
+		return QFileInfo(candidates.first()).absoluteFilePath();
 	}
 
 	void WorkerAdapter::setOptions(const WorkerOptions& options)

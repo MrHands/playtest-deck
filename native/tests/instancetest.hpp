@@ -8,5 +8,6 @@ class InstanceTest : public QObject
 private slots:
 	void secondLaunchActivatesOwnerWithoutReplacingIt();
 	void requestsAreBoundedValidatedAndIdempotent();
+	void diagnosticsDialogGeneratesLaunchersForAllProjects();
 	void trayFallbackKeepsWindowUsable();
 };

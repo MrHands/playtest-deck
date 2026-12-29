@@ -11,7 +11,9 @@
 #include <QVBoxLayout>
 
 #include "../audio/audiorecorder.hpp"
+#include "../audio/workeradapter.hpp"
 #include "diagnosticsdialog.hpp"
+#include "launchergenerator.hpp"
 
 DiagnosticsDialog::DiagnosticsDialog(
 	deck::ProjectStore* projects,
@@ -35,6 +37,8 @@ DiagnosticsDialog::DiagnosticsDialog(
 	m_devices->setWordWrap(true);
 	m_capture = new QLabel;
 	m_capture->setWordWrap(true);
+	m_launchers = new QLabel(QStringLiteral("MiraBox launchers not generated"));
+	m_launchers->setWordWrap(true);
 	m_startup = new QLabel;
 	m_startup->setWordWrap(true);
 	form->addRow(QStringLiteral("Configuration"), m_config);
@@ -42,11 +46,14 @@ DiagnosticsDialog::DiagnosticsDialog(
 	form->addRow(QStringLiteral("Worker check"), m_workerResult);
 	form->addRow(QStringLiteral("Microphones"), m_devices);
 	form->addRow(QStringLiteral("Capture / portal"), m_capture);
+	form->addRow(QStringLiteral("MiraBox launchers"), m_launchers);
 	form->addRow(QStringLiteral("Startup"), m_startup);
 	layout->addLayout(form);
 	auto* buttons = new QHBoxLayout;
 	m_check = new QPushButton(QStringLiteral("Check worker offline"));
 	buttons->addWidget(m_check);
+	auto* launchers = new QPushButton(QStringLiteral("Generate MiraBox launchers"));
+	buttons->addWidget(launchers);
 	auto* enable = new QPushButton(QStringLiteral("Enable startup"));
 	auto* disable = new QPushButton(QStringLiteral("Disable startup"));
 	buttons->addWidget(enable);
@@ -61,6 +68,7 @@ DiagnosticsDialog::DiagnosticsDialog(
 	m_setup->setMaximumHeight(150);
 	layout->addWidget(m_setup);
 	connect(m_check, &QPushButton::clicked, this, &DiagnosticsDialog::checkWorker);
+	connect(launchers, &QPushButton::clicked, this, &DiagnosticsDialog::generateLaunchers);
 	connect(enable, &QPushButton::clicked, this, &DiagnosticsDialog::enableStartup);
 	connect(disable, &QPushButton::clicked, this, &DiagnosticsDialog::disableStartup);
 	m_process = new QProcess(this);
@@ -96,18 +104,9 @@ DiagnosticsDialog::DiagnosticsDialog(
 
 QString DiagnosticsDialog::workerScriptPath() const
 {
-	QString path = qEnvironmentVariable("PLAYTEST_WORKER");
-	if (!path.isEmpty())
-	{
-		return path;
-	}
-	const QString cwd = QDir::current().filePath(QStringLiteral("playtest/worker.py"));
-	if (QFileInfo::exists(cwd))
-	{
-		return cwd;
-	}
-	return QDir(QCoreApplication::applicationDirPath())
-		.filePath(QStringLiteral("playtest/worker.py"));
+	return deck::WorkerAdapter::resolveScriptPath(
+		QCoreApplication::applicationDirPath(), QDir::currentPath()
+	);
 }
 
 QString DiagnosticsDialog::setupCommand() const
@@ -235,6 +234,49 @@ void DiagnosticsDialog::checkWorker()
 		 QStringLiteral(
 			 "import faster_whisper, av; print('faster-whisper ' + faster_whisper.__version__)"
 		 )}
+	);
+}
+
+void DiagnosticsDialog::generateLaunchers()
+{
+	const QStringList projects = m_projects->projects().keys();
+	if (projects.isEmpty())
+	{
+		m_launchers->setText(QStringLiteral("Cannot generate launchers: no projects configured"));
+		return;
+	}
+	const QDir applicationDirectory(QCoreApplication::applicationDirPath());
+#ifdef Q_OS_WIN
+	QString executable =
+		applicationDirectory.filePath(QStringLiteral("playtest-deck-launcher.exe"));
+	if (!QFileInfo::exists(executable))
+	{
+		executable = applicationDirectory.filePath(QStringLiteral("playtest-deck-cli.exe"));
+	}
+#else
+	const QString executable = applicationDirectory.filePath(QStringLiteral("playtest-deck-cli"));
+#endif
+	if (!QFileInfo::exists(executable))
+	{
+		m_launchers->setText(
+			QStringLiteral("Cannot generate launchers: executable not found at ") + executable
+		);
+		return;
+	}
+	const QString output = QDir(m_projects->dataDirectory()).filePath(QStringLiteral("mirabox"));
+	QString error;
+	if (!deck::LauncherGenerator::generate(output, executable, projects, &error))
+	{
+		m_launchers->setText(QStringLiteral("Launcher generation failed: ") + error);
+		return;
+	}
+	m_launchers->setText(
+		QStringLiteral(
+			"Generated %1 wrappers in %2 using %3. Regenerate after moving the installation; "
+			"assign Run program keys manually."
+		)
+			.arg(deck::LauncherGenerator::buttonsForProjects(projects).size())
+			.arg(output, executable)
 	);
 }
 

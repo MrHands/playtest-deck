@@ -19,11 +19,18 @@ namespace deck
 	{
 	public:
 		static QVector<LauncherButton> buttons(const QString& project);
+		static QVector<LauncherButton> buttonsForProjects(const QStringList& projects);
 		static QString shellQuote(const QString& value);
 		static bool generate(
 			const QString& outputDirectory,
 			const QString& cliExecutable,
 			const QString& project,
+			QString* error = nullptr
+		);
+		static bool generate(
+			const QString& outputDirectory,
+			const QString& cliExecutable,
+			const QStringList& projects,
 			QString* error = nullptr
 		);
 		static QString buttonsTsv(

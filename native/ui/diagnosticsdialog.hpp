@@ -26,6 +26,7 @@ public:
 public slots:
 	void refresh();
 	void checkWorker();
+	void generateLaunchers();
 	void enableStartup();
 	void disableStartup();
 
@@ -41,6 +42,7 @@ private:
 	QLabel* m_workerResult;
 	QLabel* m_devices;
 	QLabel* m_capture;
+	QLabel* m_launchers;
 	QLabel* m_startup;
 	QPlainTextEdit* m_setup;
 	QPushButton* m_check;

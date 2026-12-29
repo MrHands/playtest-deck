@@ -10,6 +10,8 @@ private slots:
 	void commandLineRejectsMalformedInput();
 	void commandRouterRoutesThroughControllerAndServesStatus();
 	void launcherGeneratorWritesRelocatableAbsolutePaths();
+	void launcherGeneratorIncludesEveryConfiguredProject();
+	void cliAndLaunchersWorkFromAnotherDirectoryWithUnicodePaths();
 	void shortcutManagerReportsVisibleUnavailabilityAndConflicts();
 	void startupManagerKeepsOneMechanismAndSupportsRemoval();
 };

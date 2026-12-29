@@ -10,14 +10,22 @@ namespace deck
 {
 	QVector<LauncherButton> LauncherGenerator::buttons(const QString& project)
 	{
+		return buttonsForProjects({project});
+	}
+
+	QVector<LauncherButton> LauncherGenerator::buttonsForProjects(const QStringList& projects)
+	{
 		QVector<LauncherButton> result;
-		result.append(
-			{QStringLiteral("start-") + project,
-			 QStringLiteral("Start session"),
-			 QStringLiteral("#baff68"),
-			 QStringLiteral("M7 4L20 12 7 20Z"),
-			 {QStringLiteral("start"), project}}
-		);
+		for (const QString& project : projects)
+		{
+			result.append(
+				{QStringLiteral("start-") + project,
+				 QStringLiteral("Start session"),
+				 QStringLiteral("#baff68"),
+				 QStringLiteral("M7 4L20 12 7 20Z"),
+				 {QStringLiteral("start"), project}}
+			);
+		}
 		result.append(
 			{QStringLiteral("dictate"),
 			 QStringLiteral("Record note"),
@@ -121,13 +129,34 @@ namespace deck
 		QString* error
 	)
 	{
-		if (!ProjectStore::validId(project))
+		return generate(outputDirectory, cliExecutable, QStringList{project}, error);
+	}
+
+	bool LauncherGenerator::generate(
+		const QString& outputDirectory,
+		const QString& cliExecutable,
+		const QStringList& projects,
+		QString* error
+	)
+	{
+		if (projects.isEmpty())
 		{
 			if (error)
 			{
-				*error = QStringLiteral("Invalid project id");
+				*error = QStringLiteral("No projects configured");
 			}
 			return false;
+		}
+		for (const QString& project : projects)
+		{
+			if (!ProjectStore::validId(project))
+			{
+				if (error)
+				{
+					*error = QStringLiteral("Invalid project id");
+				}
+				return false;
+			}
 		}
 		if (!QDir().mkpath(outputDirectory))
 		{
@@ -138,7 +167,7 @@ namespace deck
 			return false;
 		}
 		const QString absoluteCli = QFileInfo(cliExecutable).absoluteFilePath();
-		const QVector<LauncherButton> list = buttons(project);
+		const QVector<LauncherButton> list = buttonsForProjects(projects);
 		for (const auto& button : list)
 		{
 			const QString scriptPath =

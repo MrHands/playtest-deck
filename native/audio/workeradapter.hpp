@@ -31,6 +31,8 @@ namespace deck
 		explicit WorkerAdapter(QObject* parent = nullptr);
 		~WorkerAdapter() override;
 
+		static QString
+		resolveScriptPath(const QString& applicationDirectory, const QString& workingDirectory);
 		void setOptions(const WorkerOptions& options);
 		const WorkerOptions& options() const;
 		bool isBusy() const;

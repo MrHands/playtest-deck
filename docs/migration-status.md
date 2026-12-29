@@ -292,6 +292,47 @@ or startup state was removed or changed.
 - The additional `BugDialog` UI test and review/export tests are included in the 10 CTest targets
   (bug-core now 11 passed); the synthetic suite remains green.
 
+### Qualification Continuation Evidence (2026-12-29)
+
+Additional container-only work advanced the pending CLI/launcher and staged-package prerequisites;
+no manual desktop, hardware, clean-account or Wayland qualification row was marked passed.
+
+- `DiagnosticsDialog` now offers **Generate MiraBox launchers** through `LauncherGenerator` for all
+  configured projects under `<native data directory>/mirabox`, writing per-project start wrappers,
+  shared action wrappers, icons and `buttons.tsv`. `LauncherGenerator::buttonsForProjects` and the
+  list overload of `generate` keep every project's start key in one `buttons.tsv`; single-project
+  behaviour and escaping tests remain passing.
+- Worker script resolution is shared through `WorkerAdapter::resolveScriptPath`: explicit
+  `PLAYTEST_WORKER`, working-directory `playtest/worker.py`, executable-side `playtest/worker.py`,
+  then packaged `../share/playtest-deck/worker.py`, with the working-directory path as fallback.
+  `DiagnosticsDialog` and the product entry point use the same resolution, and the Windows portable
+  package readme now names the packaged worker location. The Linux AppDir copies the worker to the
+  matching packaged location; `linuxdeploy` and clean-account G3 validation remain pending.
+- `cli-tests` now invokes the built `playtest-deck-cli` and generated Linux wrappers from another
+  working directory whose installation, working and launcher paths contain spaces and non-ASCII
+  characters. It checks explicit `--endpoint` routing, repeated `--request-id` returning `stale`
+  without a second execution, a distinct request executing separately, malformed invocation exit
+  code 2, distinct wrapper request ids, and the Windows launcher command when that target exists.
+  `instance-core` verifies Diagnostics launcher generation for multiple configured projects;
+  `audio-core` verifies worker path resolution order and fallback.
+- Observed commands in the Fedora 41 Qt 6.8.3 dev container: `cmake --preset dev`,
+  `cmake --build --preset dev`, `ctest --preset dev --output-on-failure` (10/10 passed);
+  `npm run lint`; `npm test` (12/12 passed); clang-format 19.1.7 `--dry-run --Werror` over all
+  native `.cpp`/`.hpp` files passed; `git diff --check` passed.
+- `native/CMakeLists.txt` now adds `deck-test-support` only when `BUILD_TESTING` or
+  `DECK_BUILD_DEV_PROBE` is enabled, so a fresh `-DBUILD_TESTING=OFF -DDECK_BUILD_DEV_PROBE=OFF`
+  Ninja configure/build contains only `playtest-deck` and `playtest-deck-cli` executables and no
+  test-support target.
+- `cmake --build solution --target package-linux` staged the AppDir candidate. A copy in a
+  disposable temporary path containing spaces and non-ASCII ran `AppRun --tray --config ...`
+  offscreen with an isolated temporary home/config/data directory, and the staged CLI returned an
+  accepted `status` response. This uses the dev-container Qt installation, not bundled Qt, produced
+  no AppImage because `linuxdeploy` is unavailable, and does not qualify G3, portal/PipeWire/tray
+  dependencies, physical capture, audio hardware, shortcuts, startup installation or MiraBox.
+- All manual rows in `docs/qualification-checklist.md` remain pending, including physical focus
+  observation, denied/unavailable global shortcuts on a desktop session, real microphone/model,
+  Windows manual capture rows, Wayland G2, clean-account G3/G4 and the final acceptance playtest.
+
 ## Remaining Gates And Pending Evidence
 
 - Manual Windows capture/indicator/revocation/exclusive-game/unplugged/mixed-DPI/restart checks

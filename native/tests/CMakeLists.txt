@@ -45,6 +45,10 @@ target_sources(
 )
 target_include_directories(instance-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(instance-tests PRIVATE deck-ui deck-ipc deck-core Qt6::Test)
+add_dependencies(instance-tests playtest-deck-cli)
+if(TARGET playtest-deck-launcher)
+    add_dependencies(instance-tests playtest-deck-launcher)
+endif()
 set_target_properties(
     instance-tests
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
@@ -136,6 +140,20 @@ target_sources(
 )
 target_include_directories(cli-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(cli-tests PRIVATE deck-cli deck-ipc deck-core deck-startup Qt6::Test)
+target_compile_definitions(
+    cli-tests
+    PRIVATE
+    DECK_CLI_EXECUTABLE="${CMAKE_BINARY_DIR}/native/playtest-deck-cli${CMAKE_EXECUTABLE_SUFFIX}"
+)
+add_dependencies(cli-tests playtest-deck-cli)
+if(TARGET playtest-deck-launcher)
+    target_compile_definitions(
+        cli-tests
+        PRIVATE
+        DECK_LAUNCHER_EXECUTABLE="${CMAKE_BINARY_DIR}/native/playtest-deck-launcher${CMAKE_EXECUTABLE_SUFFIX}"
+    )
+    add_dependencies(cli-tests playtest-deck-launcher)
+endif()
 set_target_properties(
     cli-tests
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"

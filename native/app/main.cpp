@@ -429,25 +429,9 @@ int main(int argc, char** argv)
 			}
 		}
 	);
-	QString workerScript = qEnvironmentVariable("PLAYTEST_WORKER");
-	if (workerScript.isEmpty())
-	{
-		const QString cwdWorker = QDir::current().filePath(QStringLiteral("playtest/worker.py"));
-		const QString besideApp = QDir(QCoreApplication::applicationDirPath())
-									  .filePath(QStringLiteral("playtest/worker.py"));
-		if (QFileInfo::exists(cwdWorker))
-		{
-			workerScript = cwdWorker;
-		}
-		else if (QFileInfo::exists(besideApp))
-		{
-			workerScript = besideApp;
-		}
-		else
-		{
-			workerScript = cwdWorker;
-		}
-	}
+	const QString workerScript = deck::WorkerAdapter::resolveScriptPath(
+		QCoreApplication::applicationDirPath(), QDir::currentPath()
+	);
 	deck::WorkerOptions workerOptions;
 	workerOptions.m_python = projects.whisper().m_python;
 	workerOptions.m_scriptPath = workerScript;
