@@ -21,7 +21,7 @@ for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in scope;
 - `CMakeLists.txt`, `CMakePresets.json`, `native/CMakeLists.txt`: C++20, Qt 6.8.x gate, dev build
   and offscreen CTest presets. Root CMake discovers only Core/Gui; each native project discovers its
   additional Qt modules. `native/CMakeLists.txt` only orders `add_subdirectory()` calls. Build
-  output stays under ignored `tmp/`.
+  output stays under ignored `solution/`.
 - `native/core/` (`deck-core`, Core/Gui only): `framebuffer.*`, `frozenframe.hpp` - deterministic
   changing-source bounds, source-pixel crop and freshness checks, and the immutable frozen-frame
   aggregate.
@@ -36,7 +36,7 @@ for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in scope;
 - `native/probe/` (`playtest-deck-probe`): `main.cpp`, `probe.*`, `patternwindow.*`,
   `probesource.hpp`, `desktopverification.*` - source selection, persistent/per-shot modes, pixel
   bounds, hidden captures, frozen preview, asynchronous atomic PNG/metrics saves and disposable
-  desktop verification modes. Executable output stays at `tmp/native-build/native/`.
+  desktop verification modes. Executable output stays at `solution/native/`.
 - `native/tests/` (`capture-tests`): `capturetest.*` - exact crop/PNG round trip, invalid/unknown
   bounds, stale frames, resize/loss invalidation, timestamp regressions, fractional-DPR source
   pixels and ten changing synthetic frames. The synthetic probe also round-trips its actual PNG/JSON

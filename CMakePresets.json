@@ -6,7 +6,7 @@
 			"name": "dev",
 			"displayName": "Native capture probe",
 			"generator": "Ninja",
-			"binaryDir": "${sourceDir}/tmp/native-build",
+			"binaryDir": "${sourceDir}/solution",
 			"cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "BUILD_TESTING": "ON" }
 		}
 	],

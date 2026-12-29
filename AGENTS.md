@@ -46,6 +46,10 @@ cmake --build --preset dev
 ctest --preset dev --output-on-failure
 ```
 
+Configure with the `dev` preset; it writes all generated build files and executables into the
+ignored `solution/` folder (for example `solution/native/playtest-deck-probe` and
+`solution/compile_commands.json`). Never commit or hand-edit that folder.
+
 Use the matching compiler environment and provide Qt through `CMAKE_PREFIX_PATH`. The explicit
 `DECK_ALLOW_NEWER_QT` development override does not qualify Qt 6.8 support. CTest is offscreen and
 uses synthetic data; desktop verification is separate. Record observed commands and failures in the

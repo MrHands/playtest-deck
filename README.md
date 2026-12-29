@@ -136,15 +136,14 @@ cmake --build --preset dev
 ctest --preset dev --output-on-failure
 ```
 
-Build output is under ignored `tmp/native-build`. With Ninja, run
-`tmp/native-build/native/playtest-deck-probe` (append `.exe` on Windows). The test executable is
-`tmp/native-build/native/capture-tests`. On Windows, building `playtest-deck-probe` runs Qt's
-`windeployqt` automatically beside the executable (`--debug` for Debug configurations, `--release`
-otherwise, including the offscreen platform plugin), so the probe runs without adding Qt to `PATH`.
-Keep the selected Qt kit's `bin` directory on `PATH` for `capture-tests` or CTest unless its runtime
-is deployed separately. Set `QT_MEDIA_BACKEND=ffmpeg` for the multimedia comparison path. The
-default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON` allows explicitly unqualified
-development checks only.
+Build output is under ignored `solution/`. With Ninja, run `solution/native/playtest-deck-probe`
+(append `.exe` on Windows). The test executable is `solution/native/capture-tests`. On Windows,
+building `playtest-deck-probe` runs Qt's `windeployqt` automatically beside the executable
+(`--debug` for Debug configurations, `--release` otherwise, including the offscreen platform
+plugin), so the probe runs without adding Qt to `PATH`. Keep the selected Qt kit's `bin` directory
+on `PATH` for `capture-tests` or CTest unless its runtime is deployed separately. Set
+`QT_MEDIA_BACKEND=ffmpeg` for the multimedia comparison path. The default CMake configure rejects Qt
+6.9+; `-DDECK_ALLOW_NEWER_QT=ON` allows explicitly unqualified development checks only.
 
 Run the probe with `--pattern` in a second process to display a deterministic changing target.
 Select a window/display, specify a rectangle in **source pixels**, start sharing and capture with
@@ -168,8 +167,8 @@ precise limitations, pending platform checks and the manual procedure, and
 Native style is configured in `.clang-format` and `.clang-tidy`: Allman braces, tabs, `.hpp`,
 type-aligned pointers, system-before-local sorted includes, multiline call endings, and
 `m_`/`s_`/`c_` names. Use clang-format 19+ with `--dry-run --Werror` on native `.cpp`/`.hpp` files;
-run `clang-tidy -p tmp/native-build <native-source.cpp>` in the matching compiler environment. The
-build exports `compile_commands.json`. Dependency naming warnings are not project violations.
+run `clang-tidy -p solution <native-source.cpp>` in the matching compiler environment. The build
+exports `compile_commands.json`. Dependency naming warnings are not project violations.
 
 The eventual background application will be a tray-resident `QApplication` in the user's logged-in
 desktop session, with one opt-in startup mechanism per installation. It will not be a machine-wide
