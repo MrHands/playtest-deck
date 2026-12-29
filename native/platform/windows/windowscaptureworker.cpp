@@ -1,6 +1,7 @@
 #include <QTimer>
 #include <d3d11.h>
 #include <dxgi.h>
+#include <exception>
 #include <memory>
 #include <windows.graphics.capture.interop.h>
 #include <windows.graphics.directx.direct3d11.interop.h>
@@ -63,11 +64,6 @@ void WindowsCaptureWorker::start(quintptr id, bool display, quint64 generation)
 		{
 			winrt::init_apartment(winrt::apartment_type::multi_threaded);
 			m_apartment = true;
-		}
-		if (!GraphicsCaptureSession::IsSupported())
-		{
-			fail(QStringLiteral("Windows Graphics Capture is unavailable or disabled by policy."));
-			return;
 		}
 		auto interop =
 			winrt::get_activation_factory<GraphicsCaptureItem, IGraphicsCaptureItemInterop>();
@@ -137,9 +133,22 @@ void WindowsCaptureWorker::start(quintptr id, bool display, quint64 generation)
 		recreatePool();
 		m_timer->start();
 	}
-	catch (const winrt::hresult_error& error)
+	catch (const std::exception& error)
 	{
-		fail(QString::fromWCharArray(error.message().c_str()));
+		const QString message = QString::fromUtf8(error.what()).trimmed();
+		if (message.isEmpty() || message == QLatin1String("bad allocation"))
+		{
+			fail(QStringLiteral(
+				"Windows Graphics Capture could not start. Reselect a visible source."
+			));
+			return;
+		}
+		fail(message);
+	}
+	catch (...)
+	{
+		fail(QStringLiteral("Windows Graphics Capture could not start. Reselect a visible source.")
+		);
 	}
 }
 
@@ -159,7 +168,7 @@ void WindowsCaptureWorker::stop()
 			m_pool.Close();
 		}
 	}
-	catch (const winrt::hresult_error&)
+	catch (const std::exception&)
 	{
 		// Authorization may already have been revoked; release our remaining references.
 	}
@@ -205,7 +214,7 @@ void WindowsCaptureWorker::recreatePool()
 			m_pool.Close();
 		}
 	}
-	catch (const winrt::hresult_error&)
+	catch (const std::exception&)
 	{
 		// The previous session or pool may already have been revoked.
 	}
@@ -370,8 +379,13 @@ void WindowsCaptureWorker::poll()
 			Qt::QueuedConnection
 		);
 	}
-	catch (const winrt::hresult_error& error)
+	catch (const std::exception& error)
 	{
-		fail(QString::fromWCharArray(error.message().c_str()));
+		const QString message = QString::fromUtf8(error.what()).trimmed();
+		fail(message.isEmpty() ? QStringLiteral("Windows Graphics Capture failed.") : message);
+	}
+	catch (...)
+	{
+		fail(QStringLiteral("Windows Graphics Capture failed."));
 	}
 }

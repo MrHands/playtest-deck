@@ -9,26 +9,6 @@ namespace deck
 	CaptureStream::CaptureStream(QObject* parent) : CaptureBackend(parent)
 	{
 		connect(
-			&m_screen,
-			&QScreenCapture::errorOccurred,
-			this,
-			[this](QScreenCapture::Error, const QString& error)
-			{
-				stop();
-				emit failed(error);
-			}
-		);
-		connect(
-			&m_window,
-			&QWindowCapture::errorOccurred,
-			this,
-			[this](QWindowCapture::Error, const QString& error)
-			{
-				stop();
-				emit failed(error);
-			}
-		);
-		connect(
 			&m_conversion,
 			&QFutureWatcher<QImage>::finished,
 			this,
@@ -110,8 +90,14 @@ namespace deck
 	void CaptureStream::stop()
 	{
 		++m_generation;
-		m_screen.stop();
-		m_window.stop();
+		if (m_screen)
+		{
+			m_screen->stop();
+		}
+		if (m_window)
+		{
+			m_window->stop();
+		}
 		m_session.setScreenCapture(nullptr);
 		m_session.setWindowCapture(nullptr);
 		m_session.setVideoSink(nullptr);
@@ -146,13 +132,27 @@ namespace deck
 			emit failed(QStringLiteral("Display was removed. Reselect a source."));
 			return;
 		}
+		if (!m_screen)
+		{
+			m_screen = new QScreenCapture(this);
+			connect(
+				m_screen,
+				&QScreenCapture::errorOccurred,
+				this,
+				[this](QScreenCapture::Error, const QString& error)
+				{
+					stop();
+					emit failed(error);
+				}
+			);
+		}
 		m_description = screen->name();
 		m_sharing = true;
 		emit sharingChanged(true, m_description);
-		m_screen.setScreen(screen);
+		m_screen->setScreen(screen);
 		attachSink();
-		m_session.setScreenCapture(&m_screen);
-		m_screen.start();
+		m_session.setScreenCapture(m_screen);
+		m_screen->start();
 	}
 
 	void CaptureStream::startWindow(QCapturableWindow window)
@@ -163,13 +163,27 @@ namespace deck
 			emit failed(QStringLiteral("Window was closed. Reselect a source."));
 			return;
 		}
+		if (!m_window)
+		{
+			m_window = new QWindowCapture(this);
+			connect(
+				m_window,
+				&QWindowCapture::errorOccurred,
+				this,
+				[this](QWindowCapture::Error, const QString& error)
+				{
+					stop();
+					emit failed(error);
+				}
+			);
+		}
 		m_description = window.description();
 		m_sharing = true;
 		emit sharingChanged(true, m_description);
-		m_window.setWindow(window);
+		m_window->setWindow(window);
 		attachSink();
-		m_session.setWindowCapture(&m_window);
-		m_window.start();
+		m_session.setWindowCapture(m_window);
+		m_window->start();
 	}
 
 	void CaptureStream::startNative(quintptr id, bool display)

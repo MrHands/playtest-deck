@@ -34,8 +34,8 @@ namespace deck
 	private:
 		void attachSink();
 		QMediaCaptureSession m_session;
-		QScreenCapture m_screen;
-		QWindowCapture m_window;
+		QScreenCapture* m_screen = nullptr;
+		QWindowCapture* m_window = nullptr;
 		std::unique_ptr<QVideoSink> m_sink;
 		QFutureWatcher<QImage> m_conversion;
 		std::atomic<quint64> m_generation{0};

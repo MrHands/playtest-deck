@@ -10,6 +10,7 @@
 
 class QAudioSource;
 class QIODevice;
+class QMediaDevices;
 class QSaveFile;
 class QTimer;
 
@@ -58,6 +59,7 @@ namespace deck
 	private slots:
 		void onReadyRead();
 		void onAudioStateChanged(QAudio::State state);
+		void onAudioInputsChanged();
 		void onMaxDurationReached();
 
 	private:
@@ -67,8 +69,10 @@ namespace deck
 
 		QAudioSource* m_source = nullptr;
 		QIODevice* m_io = nullptr;
+		QMediaDevices* m_devices = nullptr;
 		QSaveFile* m_file = nullptr;
 		QTimer* m_maxTimer = nullptr;
+		QString m_selectedDeviceId;
 		QString m_destination;
 		QVector<float> m_sampleBuffer;
 		QAudioFormat m_inputFormat;

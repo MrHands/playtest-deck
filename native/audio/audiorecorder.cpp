@@ -65,6 +65,13 @@ namespace deck
 		m_maxTimer = new QTimer(this);
 		m_maxTimer->setSingleShot(true);
 		connect(m_maxTimer, &QTimer::timeout, this, &AudioRecorder::onMaxDurationReached);
+		m_devices = new QMediaDevices(this);
+		connect(
+			m_devices,
+			&QMediaDevices::audioInputsChanged,
+			this,
+			&AudioRecorder::onAudioInputsChanged
+		);
 	}
 
 	AudioRecorder::~AudioRecorder()
@@ -201,6 +208,7 @@ namespace deck
 			return false;
 		}
 		m_destination = destination;
+		m_selectedDeviceId = QString::fromUtf8(device.id());
 		m_inputFormat = format;
 		m_inputRate = format.sampleRate();
 		m_inputChannels = format.channelCount();
@@ -298,6 +306,7 @@ namespace deck
 			return;
 		}
 		m_destination.clear();
+		m_selectedDeviceId.clear();
 		m_sampleBuffer.clear();
 		m_writtenBytes = 0;
 		const QString finalError = !error.isEmpty() ? error
@@ -489,6 +498,22 @@ namespace deck
 			const QAudio::Error audioError = m_source->error();
 			finalize(false, audioErrorText(audioError));
 		}
+	}
+
+	void AudioRecorder::onAudioInputsChanged()
+	{
+		if (!m_recording || m_stopping)
+		{
+			return;
+		}
+		for (const QAudioDevice& device : QMediaDevices::audioInputs())
+		{
+			if (QString::fromUtf8(device.id()) == m_selectedDeviceId)
+			{
+				return;
+			}
+		}
+		finalize(false, QStringLiteral("Microphone device is no longer available"));
 	}
 
 	void AudioRecorder::onMaxDurationReached()

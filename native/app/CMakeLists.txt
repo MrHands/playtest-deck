@@ -27,7 +27,9 @@ target_link_libraries(
 )
 set_target_properties(
     playtest-deck
-    PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
+    PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
+        WIN32_EXECUTABLE TRUE
 )
 if(MSVC)
     target_compile_options(playtest-deck PRIVATE /W4 /permissive- /bigobj)
