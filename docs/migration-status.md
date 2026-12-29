@@ -2,9 +2,8 @@
 
 ## Phase 1: Capture Probe
 
-Status: Phase 1 implementation and continuation cleanup sections 1-2 delivered; desktop
-qualification remains open for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in
-scope; G1 is unresolved.
+Status: Phase 1 implementation and structural cleanup delivered; desktop qualification remains open
+for Qt 6.8.x and unavailable Linux hosts. Stop here. No later phase is in scope; G1 is unresolved.
 
 ## Baseline
 
@@ -130,7 +129,7 @@ Complete command outputs were saved in the OS temp directory under
   remains non-qualified; `--smoke-wgc --close-target`, `--resize-target` and `--minimize-target`
   exited 1 with explicit loss/size errors and no final image.
 - These are unqualified Qt 6.11 development observations, not Qt 6.8 qualification. G1 remains open;
-  continuation plan sections 3-12 remain blocked or unimplemented.
+  continuation plan section 1 and later product phases remain blocked or unimplemented.
 
 ## Decisions And Boundaries
 
@@ -139,8 +138,8 @@ Complete command outputs were saved in the OS temp directory under
 - Default builds require Qt 6.8.x; a clearly labelled newer-Qt override permits local API/build
   checks only.
 - No physical capture support will be claimed from offscreen tests or source inspection.
-- Structural cleanup sections 1-2 were committed in scoped commits; product phases remain blocked
-  until G1 has Qt 6.8.x build/capture evidence recorded here and in `docs/capture-matrix.md`.
+- Structural cleanup was committed in scoped commits; product phases remain blocked until G1 has Qt
+  6.8.x build/capture evidence recorded here and in `docs/capture-matrix.md`.
 
 ## Evidence-Supported Strategy And Outstanding Decisions
 
