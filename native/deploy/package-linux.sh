@@ -56,8 +56,8 @@ for executable in $executables; do
 	fi
 done
 for required in \
-	"$source/playtest/worker.py" \
-	"$source/playtest/requirements.txt" \
+	"$source/worker/worker.py" \
+	"$source/worker/requirements.txt" \
 	"$source/native/deploy/model-manifest.json" \
 	"$source/native/deploy/AppRun" \
 	"$source/native/deploy/playtest-deck.desktop" \
@@ -144,7 +144,7 @@ mkdir -p "$stage/usr/bin" "$stage/usr/share/playtest-deck/fixtures/speech" "$sta
 for executable in $executables; do
 	cp "$build/$executable" "$stage/usr/bin/"
 done
-cp "$source/playtest/worker.py" "$source/playtest/requirements.txt" "$stage/usr/share/playtest-deck/"
+cp "$source/worker/worker.py" "$source/worker/requirements.txt" "$stage/usr/share/playtest-deck/"
 cp "$source/native/deploy/model-manifest.json" "$stage/usr/share/playtest-deck/"
 cp "$source/native/testsupport/fixtures/speech/transcription-check.wav" "$stage/usr/share/playtest-deck/fixtures/speech/"
 cp "$source/native/deploy/AppRun" "$stage/AppRun"

@@ -6,7 +6,7 @@ if [ "$#" -lt 1 ]; then
 fi
 python=$1
 shift
-venv="playtest/.venv"
+venv="worker/.venv"
 if [ "$#" -gt 0 ] && [ "${1#--}" = "$1" ]; then
 	venv=$1
 	shift
@@ -17,14 +17,14 @@ if [ -x "$venv/bin/python" ]; then
 else
 	venv_python="$venv/Scripts/python.exe"
 fi
-"$venv_python" -m pip install --disable-pip-version-check -r playtest/requirements.txt
+"$venv_python" -m pip install --disable-pip-version-check -r worker/requirements.txt
 if [ "$#" -gt 0 ] && [ "$1" = "--download" ]; then
 	if [ "$#" -ne 2 ]; then
 		echo "--download requires a model name" >&2
 		exit 2
 	fi
 	echo "Explicit model download requested for model: $2"
-	"$venv_python" playtest/worker.py --download --model "$2"
+	"$venv_python" worker/worker.py --download --model "$2"
 else
 	echo "Worker environment ready. Model download remains a separate explicit --download action."
 fi

@@ -18,7 +18,7 @@ namespace deck
 	{
 		QString defaultPythonPath()
 		{
-			QString relative = QStringLiteral("playtest/.venv");
+			QString relative = QStringLiteral("worker/.venv");
 #ifdef Q_OS_WIN
 			relative += QStringLiteral("/Scripts/python.exe");
 #else

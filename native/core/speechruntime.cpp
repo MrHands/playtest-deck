@@ -205,8 +205,7 @@ namespace deck
 			if (script.isEmpty() && developerMode)
 			{
 				script =
-					firstExisting({QDir(workingDir).filePath(QStringLiteral("playtest/worker.py"))}
-					);
+					firstExisting({QDir(workingDir).filePath(QStringLiteral("worker/worker.py"))});
 			}
 			if (script.isEmpty())
 			{
@@ -251,16 +250,16 @@ namespace deck
 		{
 			QString script = !scriptOverride.isEmpty()
 				? scriptOverride
-				: firstExisting({QDir(workingDir).filePath(QStringLiteral("playtest/worker.py"))});
+				: firstExisting({QDir(workingDir).filePath(QStringLiteral("worker/worker.py"))});
 			const QString devPython = firstExisting(
 #ifdef Q_OS_WIN
 				{
-					QDir(workingDir).filePath(QStringLiteral("playtest/.venv/Scripts/python.exe")),
-						QDir(appDir).filePath(QStringLiteral("playtest/.venv/Scripts/python.exe"))
+					QDir(workingDir).filePath(QStringLiteral("worker/.venv/Scripts/python.exe")),
+						QDir(appDir).filePath(QStringLiteral("worker/.venv/Scripts/python.exe"))
 				}
 #else
-				{QDir(workingDir).filePath(QStringLiteral("playtest/.venv/bin/python")),
-				 QDir(appDir).filePath(QStringLiteral("playtest/.venv/bin/python"))}
+				{QDir(workingDir).filePath(QStringLiteral("worker/.venv/bin/python")),
+				 QDir(appDir).filePath(QStringLiteral("worker/.venv/bin/python"))}
 #endif
 			);
 			if (!devPython.isEmpty() && !script.isEmpty())
@@ -272,7 +271,7 @@ namespace deck
 				return runtime;
 			}
 			runtime.m_error = QStringLiteral(
-				"Developer mode could not find playtest/.venv and playtest/worker.py from the "
+				"Developer mode could not find worker/.venv and worker/worker.py from the "
 				"working directory"
 			);
 			if (legacyAuto)

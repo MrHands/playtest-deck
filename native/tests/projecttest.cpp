@@ -199,6 +199,45 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	QVERIFY(review->isEnabled());
 }
 
+void ProjectTest::mainWindowRetrySaveAppearsAfterFailure()
+{
+	ProjectFixture fixture;
+	MainWindow window(&fixture.m_projects, fixture.m_controller.get());
+	auto* retry = window.findChild<QPushButton*>(QStringLiteral("retrySave"));
+	QVERIFY(retry);
+	QVERIFY(retry->isHidden());
+	deck::ProjectConfig project;
+	project.m_id = QStringLiteral("demo");
+	project.m_label = QStringLiteral("Demo");
+	QVERIFY(fixture.m_controller->createProject(project).m_accepted);
+	deck::Command start;
+	start.m_requestId = QStringLiteral("start-for-retry");
+	start.m_type = deck::CommandType::StartSession;
+	start.m_project = QStringLiteral("demo");
+	QVERIFY(fixture.m_controller->execute(start).m_accepted);
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	deck::Command end;
+	end.m_requestId = QStringLiteral("end-for-retry");
+	end.m_type = deck::CommandType::EndSession;
+	QVERIFY(!fixture.m_controller->execute(end).m_accepted);
+	QVERIFY(!retry->isHidden());
+	fixture.m_store.setAtomicWriter({});
+	retry->click();
+	QVERIFY(retry->isHidden());
+	const auto sessions = fixture.m_store.sessions();
+	QCOMPARE(sessions.size(), 1);
+	QCOMPARE(sessions.first().m_status, deck::SessionStatus::Complete);
+}
+
 void ProjectTest::speechSettingsPanelReachesReadyWithFakeWorker()
 {
 	QString python = QStandardPaths::findExecutable(QStringLiteral("python"));

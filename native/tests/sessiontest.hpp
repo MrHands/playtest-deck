@@ -23,6 +23,7 @@ private slots:
 	void projectLifecycleRetiresIdsAndKeepsHistory();
 	void projectValidationBoundariesAndUnknownSettings();
 	void retainedPromptUsedOnRetryAfterProjectEdit();
+	void controllerImportLegacyConfigurationIsExplicit();
 	void projectBoundariesPersist();
 	void sessionStoreSingleWriterLock();
 	void recoveryRepairsPendingWorkAndLeavesLegacyUntouched();

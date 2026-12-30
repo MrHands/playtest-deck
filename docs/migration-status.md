@@ -662,3 +662,40 @@ unplug (KI-2), a clean Linux account with `linuxdeploy` (KI-3/KI-4/KI-5), a Wind
 external sharing revocation (KI-7), and a Fedora KDE desktop (KI-11). Legacy retirement (KI-10)
 requires a separately authorized plan with parity, regression and acceptance evidence. Verification
 commands must continue to pass; do not claim known issues as passed.
+
+## Node Retirement Execution (2026-12-30)
+
+Executed under explicit user authorization to continue the release-readiness plan and implement
+milestone 4. Scope and the 12-test parity mapping are recorded before removal in
+[docs/node-retirement-parity.md](node-retirement-parity.md); KI-10 is resolved in
+[KNOWN-ISSUES.md](../KNOWN-ISSUES.md).
+
+- Moved `playtest/worker.py` and `playtest/requirements.txt` to `worker/` while keeping the
+  installed `share/playtest-deck` package contract. Updated `package-windows.ps1`,
+  `package-linux.sh`, `stage-worker-runtime.ps1`, `setup-worker.sh`, the Flatpak manifest,
+  `.vscode/tasks.json`, developer-mode paths in `native/core/speechruntime.cpp`,
+  `native/storage/projectstore.cpp` and developer docs. Preserved the ignored local
+  `playtest/config.json` in the working tree; it was never tracked.
+- Moved session fixtures to `native/testsupport/fixtures/sessions/`, added the schema-less legacy
+  fixture, and extended `reporttest.cpp` for schema-less, schema 2 pending/failed reads and fixture
+  snapshot immutability. `normal` schema 1/2 fixtures and future-schema-4 rejection stayed intact.
+- Removed legacy `playtest/*.mjs`, legacy tests/fake worker, `notify.ps1`, `screenshot.ps1`,
+  `playtest-recorder.service`, token/dashboard, `web/`, `preview.png`, `package.json`,
+  `package-lock.json` and the Node CI job. `prettier.config.js` is retained only for optional
+  Markdown documentation formatting; no Node/npm build or test dependency remains.
+- Updated README, AGENTS.md, KNOWN-ISSUES.md, qualification checklist and `.vscode`/`.devcontainer`
+  to the native-only layout and documented stopping legacy automation, importing configuration,
+  retaining media and regenerating MiraBox launchers.
+- Added `no-http-listener` CTest check scanning native sources and legacy paths, and staged-package
+  checks in both packaging script tests for legacy web/token/HTTP files.
+- Verification on the native-only tree (Windows 10 x64, Qt 6.8.3, MSVC 2022): `cmake --preset dev` +
+  `cmake --build --preset dev --parallel 1` passed; `ctest --preset dev --output-on-failure` passed
+  13/13 including `report-core`, `no-http-listener`, `deploy-windows-scripts`, `project-ui` and
+  `audio-core`; the Linux packaging script test passed under Git Bash; a clean copy of
+  tracked/nonignored files with no `package.json`, `node_modules`, ignored config or checkout
+  history configured, built and passed 13/13 tests; `installer-windows` staged the `worker/` layout
+  and built `PlaytestDeck-0.1.2-x64.msi` (133,702,136 bytes). The staged package contained no legacy
+  web, token, HTTP or service files.
+- Linux host verification remains deferred to
+  [the Linux release checks plan](../plans/linux-release-checks-plan.md); accepted Linux gaps KI-3,
+  KI-4, KI-5 and KI-11 remain open until observed evidence updates them.

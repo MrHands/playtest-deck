@@ -283,6 +283,7 @@ MainWindow::MainWindow(
 	auto* noticeRow = new QHBoxLayout;
 	noticeRow->addWidget(m_noticeLabel, 1);
 	m_retrySaveButton = new QPushButton(QStringLiteral("Retry Save"));
+	m_retrySaveButton->setObjectName(QStringLiteral("retrySave"));
 	m_retrySaveButton->setVisible(false);
 	noticeRow->addWidget(m_retrySaveButton);
 	layout->addLayout(noticeRow);

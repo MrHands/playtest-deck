@@ -16,10 +16,10 @@ if (-not (Test-Path -LiteralPath $SourceDir -PathType Container)) {
 }
 $sourceDirResolved = (Resolve-Path -LiteralPath $SourceDir).Path
 if (-not $Requirements) {
-    $Requirements = Join-Path $sourceDirResolved "playtest/requirements.txt"
+    $Requirements = Join-Path $sourceDirResolved "worker/requirements.txt"
 }
 if (-not $WorkerScript) {
-    $WorkerScript = Join-Path $sourceDirResolved "playtest/worker.py"
+    $WorkerScript = Join-Path $sourceDirResolved "worker/worker.py"
 }
 foreach ($required in @($Requirements, $WorkerScript)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {

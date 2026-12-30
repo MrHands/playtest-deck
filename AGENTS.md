@@ -8,24 +8,26 @@
   before extending capture work; accepted known issues, clean-account qualification and final
   acceptance gaps must never be claimed as passed. Wayland production capture remains disabled by
   the recorded G2 decision.
-- Build beside the existing Node/web application in `native/`. Keep legacy commands runnable; legacy
-  retirement is deferred (KI-10) and needs a separately authorized plan.
+- The legacy Node/web recorder was retired on 2026-12-30 under explicit user authorization (KI-10
+  resolved); see `docs/node-retirement-parity.md` for scope, parity mapping and deletion-gate
+  evidence. The native Qt application in `native/` is the sole implementation and installation path;
+  keep historical evidence in `docs/` and `KNOWN-ISSUES.md` clearly dated.
 - Never open or recover real sessions from a probe or test. Use temporary output directories.
 - Never record user-specific home or profile paths in files, docs or test output; use environment
   variables such as `%USERPROFILE%`, `%LOCALAPPDATA%` or `%TEMP%` instead.
 - Preserve pre-existing changes and recordings. Do not install system components, change login
   settings, publish or commit without authorization.
 - The intended application is a tray-resident process in the logged-in graphical session, not a
-  machine-wide daemon. Startup installation stays gated by the recorded authorization; retirement is
-  deferred (KI-10).
+  machine-wide daemon. Startup installation stays gated by the recorded authorization.
 
 ## Plans
 
-- `plans/` is the canonical location for new project plans. The Qt migration plan and its
-  continuation plan were completed and retired; their history is in Git. Durable status, capture
-  evidence, qualification rows and accepted gaps live in `docs/migration-status.md`,
-  `docs/capture-matrix.md`, `docs/qualification-checklist.md` and `KNOWN-ISSUES.md`. Keep new
-  `<topic>-plan.md` files in `plans/` and update relative links when a plan moves.
+- `plans/` is the canonical location for new project plans. The Qt migration plan, its continuation
+  plan and the completed release-readiness sections were retired; their history is in Git. Durable
+  status, capture evidence, qualification rows and accepted gaps live in `docs/migration-status.md`,
+  `docs/capture-matrix.md`, `docs/qualification-checklist.md`, `docs/node-retirement-parity.md` and
+  `KNOWN-ISSUES.md`. Keep new `<topic>-plan.md` files in `plans/` and update relative links when a
+  plan moves.
 
 ## Native Layout
 
@@ -34,17 +36,20 @@
   with Core/Gui/Concurrent only; `native/storage/` adds `ProjectStore`, `SessionStore`,
   `GitMetadataProvider`, `SessionReader` and `ReportExporter` to that target.
 - `native/ipc/` (`deck-ipc`) owns private local activation and the versioned bounded command
-  protocol plus `ShortcutManager`; `native/audio/` (`deck-audio`) owns `AudioRecorder` and
-  `WorkerAdapter`; `native/capture/` (`deck-capture`) owns `CaptureBackend`, `CaptureBoundary`,
-  `CaptureService` and `CaptureStream`.
+  protocol plus `ShortcutManager`; `native/audio/` (`deck-audio`) owns `AudioRecorder`,
+  `WorkerAdapter`, `SpeechModelManager` and `SpeechSetupController`; `native/capture/`
+  (`deck-capture`) owns `CaptureBackend`, `CaptureBoundary`, `CaptureService` and `CaptureStream`.
+- `worker/` owns the Python JSON-lines `worker.py`, pinned `requirements.txt` and the ignored
+  developer `.venv`; packaged Windows builds carry a private versioned runtime staged by
+  `native/deploy/stage-worker-runtime.ps1`, and Flatpak bundles the worker wheels.
 - `native/platform/windows/` (`deck-platform-windows`) owns Windows Graphics Capture and builds only
   on Windows; `native/testsupport/` (`deck-test-support`) owns the deterministic test pattern,
-  `FakeCaptureBackend` and `fakeworker.py`.
+  `FakeCaptureBackend`, `fakeworker.py` and the session/speech fixtures under `fixtures/`.
 - `native/ui/` (`deck-ui`) owns `MainWindow`, `BugDialog`, `DrawingCanvas`, `ImageEditorDialog`,
-  `CaptureSelector`, `CaptureSourcePicker`, `ReviewWindow`, `DiagnosticsDialog` and
-  `TrayController`; `native/cli/` (`deck-cli`) owns `CommandLine`, `CommandRouter`,
-  `LauncherGenerator`, `playtest-deck-cli` and the Windows no-console launcher entry point in
-  `native/launcher/`.
+  `CaptureSelector`, `CaptureSourcePicker`, `ReviewWindow`, `DiagnosticsDialog`,
+  `ProjectEditorDialog`, `ProjectManagerDialog`, `SpeechSettingsWidget` and `TrayController`;
+  `native/cli/` (`deck-cli`) owns `CommandLine`, `CommandRouter`, `LauncherGenerator`,
+  `playtest-deck-cli` and the Windows no-console launcher entry point in `native/launcher/`.
 - `native/app/` owns the product entry point `playtest-deck`, `StartupManager` (`deck-startup`);
   `native/deploy/` owns staging targets/scripts; `native/probe/` owns the optional Phase 1
   development probe (`-DDECK_BUILD_DEV_PROBE=OFF` excludes it and test support from shipping
@@ -67,11 +72,15 @@
 ## Verification
 
 ```sh
-npm test
 cmake --preset dev
-cmake --build --preset dev
+cmake --build --preset dev --parallel 1
 ctest --preset dev --output-on-failure
 ```
+
+CTest includes the native test executables and deployment script checks (`deploy-windows-scripts`,
+`deploy-linux-scripts` and `no-http-listener`). There is no Node/npm toolchain dependency for the
+build or tests. `prettier.config.js` is retained only for optional Markdown documentation formatting
+with an external Prettier 3; native code uses clang-format 19 or newer with `.clang-format`.
 
 Configure with the `dev` preset; it writes all generated build files and executables into the
 ignored `solution/` folder (for example `solution/native/playtest-deck-probe` and
@@ -79,7 +88,8 @@ ignored `solution/` folder (for example `solution/native/playtest-deck-probe` an
 
 On hosts without a Qt 6.8.x kit, use the `.devcontainer/` image (Fedora 41, Qt 6.8.3) with
 `podman run --rm --userns=keep-id --security-opt label=disable`; it provides build and synthetic
-checks only, not desktop qualification evidence.
+checks only, not desktop qualification evidence. Linux release checks are planned in
+`plans/linux-release-checks-plan.md`.
 
 Use the matching compiler environment and provide Qt through `CMAKE_PREFIX_PATH`. The explicit
 `DECK_ALLOW_NEWER_QT` development override does not qualify Qt 6.8 support. CTest is offscreen and

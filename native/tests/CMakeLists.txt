@@ -172,7 +172,7 @@ target_sources(
 )
 target_include_directories(report-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(report-tests PRIVATE deck-ui deck-core Qt6::Test)
-target_compile_definitions(report-tests PRIVATE DECK_FIXTURES_PATH="${CMAKE_SOURCE_DIR}/playtest/fixtures/sessions")
+target_compile_definitions(report-tests PRIVATE DECK_FIXTURES_PATH="${CMAKE_SOURCE_DIR}/native/testsupport/fixtures/sessions")
 set_target_properties(
     report-tests
     PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
@@ -181,6 +181,14 @@ if(MSVC)
     target_compile_options(report-tests PRIVATE /W4 /permissive- /bigobj)
 endif()
 add_test(NAME report-core COMMAND report-tests)
+add_test(
+    NAME no-http-listener
+    COMMAND
+        ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -P
+        ${CMAKE_CURRENT_SOURCE_DIR}/check-no-http.cmake
+)
 
 qt_add_executable(project-tests)
 target_sources(

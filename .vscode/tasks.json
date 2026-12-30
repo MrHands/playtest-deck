@@ -121,10 +121,10 @@
 			"label": "Worker: create venv",
 			"type": "shell",
 			"command": "python3",
-			"args": ["-m", "venv", "playtest/.venv"],
+			"args": ["-m", "venv", "worker/.venv"],
 			"windows": {
 				"command": "py",
-				"args": ["-3.12", "-m", "venv", "playtest\\.venv"]
+				"args": ["-3.12", "-m", "venv", "worker\\.venv"]
 			},
 			"problemMatcher": [],
 			"group": {
@@ -134,12 +134,12 @@
 		{
 			"label": "Worker: install requirements",
 			"type": "shell",
-			"command": "playtest/.venv/bin/python",
-			"args": ["-m", "pip", "install", "-r", "playtest/requirements.txt"],
+			"command": "worker/.venv/bin/python",
+			"args": ["-m", "pip", "install", "-r", "worker/requirements.txt"],
 			"dependsOn": "Worker: create venv",
 			"windows": {
-				"command": "playtest\\.venv\\Scripts\\python.exe",
-				"args": ["-m", "pip", "install", "-r", "playtest\\requirements.txt"]
+				"command": "worker\\.venv\\Scripts\\python.exe",
+				"args": ["-m", "pip", "install", "-r", "worker\\requirements.txt"]
 			},
 			"problemMatcher": [],
 			"group": {
@@ -147,68 +147,15 @@
 			}
 		},
 		{
-			"label": "Worker: download small model",
+			"label": "Worker: runtime check",
 			"type": "shell",
-			"command": "playtest/.venv/bin/python",
-			"args": ["playtest/worker.py", "--download", "--model", "small"],
+			"command": "worker/.venv/bin/python",
+			"args": ["worker/worker.py", "--mode", "runtime"],
 			"dependsOn": "Worker: install requirements",
 			"windows": {
-				"command": "playtest\\.venv\\Scripts\\python.exe",
-				"args": ["playtest\\worker.py", "--download", "--model", "small"]
+				"command": "worker\\.venv\\Scripts\\python.exe",
+				"args": ["worker\\worker.py", "--mode", "runtime"]
 			},
-			"problemMatcher": [],
-			"group": {
-				"kind": "build"
-			}
-		},
-		{
-			"label": "Legacy: npm install",
-			"type": "shell",
-			"command": "npm",
-			"args": ["install"],
-			"problemMatcher": [],
-			"group": {
-				"kind": "build"
-			}
-		},
-		{
-			"label": "Legacy: setup",
-			"type": "shell",
-			"command": "npm",
-			"args": ["run", "setup"],
-			"dependsOn": "Legacy: npm install",
-			"problemMatcher": [],
-			"group": {
-				"kind": "build"
-			}
-		},
-		{
-			"label": "Legacy: start",
-			"type": "shell",
-			"command": "npm",
-			"args": ["start"],
-			"dependsOn": "Legacy: setup",
-			"isBackground": true,
-			"problemMatcher": [],
-			"group": {
-				"kind": "build"
-			}
-		},
-		{
-			"label": "Legacy: test",
-			"type": "shell",
-			"command": "npm",
-			"args": ["test"],
-			"group": {
-				"kind": "build"
-			},
-			"problemMatcher": []
-		},
-		{
-			"label": "Lint: Prettier check",
-			"type": "shell",
-			"command": "npm",
-			"args": ["run", "lint"],
 			"problemMatcher": [],
 			"group": {
 				"kind": "build"
@@ -241,7 +188,7 @@
 				"localhost/playtest-deck-dev:qt68",
 				"bash",
 				"-lc",
-				"npm install && cmake --preset dev && cmake --build --preset dev && ctest --preset dev --output-on-failure"
+				"cmake --preset dev && cmake --build --preset dev && ctest --preset dev --output-on-failure"
 			],
 			"dependsOn": "Dev container: build image",
 			"problemMatcher": [],

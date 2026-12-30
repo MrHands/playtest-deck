@@ -1,4 +1,4 @@
-#include <QCryptographicHash>
+﻿#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -335,12 +335,12 @@ void AudioTest::workerScriptPathResolvesWorkingBundledAndFallbackLocations()
 	const QDir root(temporary.path());
 	const QString working = root.filePath(QStringLiteral("working directory"));
 	const QString application = root.filePath(QStringLiteral("app/bin"));
-	const QString workingWorker = QDir(working).filePath(QStringLiteral("playtest/worker.py"));
+	const QString workingWorker = QDir(working).filePath(QStringLiteral("worker/worker.py"));
 	const QString workingPython = QDir(working).filePath(
 #ifdef Q_OS_WIN
-		QStringLiteral("playtest/.venv/Scripts/python.exe")
+		QStringLiteral("worker/.venv/Scripts/python.exe")
 #else
-		QStringLiteral("playtest/.venv/bin/python")
+		QStringLiteral("worker/.venv/bin/python")
 #endif
 	);
 	const QString runtimeRoot =
@@ -417,12 +417,12 @@ void AudioTest::speechRuntimeResolutionIgnoresDecoyWorkingDirectories()
 	const QDir root(temporary.path());
 	const QString working = root.filePath(QStringLiteral("decoy working directory"));
 	const QString application = root.filePath(QStringLiteral("install/bin"));
-	const QString decoyWorker = QDir(working).filePath(QStringLiteral("playtest/worker.py"));
+	const QString decoyWorker = QDir(working).filePath(QStringLiteral("worker/worker.py"));
 	const QString decoyPython = QDir(working).filePath(
 #ifdef Q_OS_WIN
-		QStringLiteral("playtest/.venv/Scripts/python.exe")
+		QStringLiteral("worker/.venv/Scripts/python.exe")
 #else
-		QStringLiteral("playtest/.venv/bin/python")
+		QStringLiteral("worker/.venv/bin/python")
 #endif
 	);
 	writeBytes(decoyWorker, "decoy");
@@ -593,6 +593,52 @@ void AudioTest::speechModelManagerInstallsVerifiesImportsAndRejectsDamagedFiles(
 	);
 }
 
+void AudioTest::speechModelManagerReportsNetworkAndCacheFailures()
+{
+	TinyModelFixture fixture;
+	QVERIFY(fixture.prepare());
+	QVERIFY(fixture.writeManifest(0, QStringLiteral("http://127.0.0.1:9/model.bin")));
+	deck::SpeechModelManager networkManager(fixture.m_cacheRoot, fixture.m_manifestPath);
+	bool done = false;
+	QString error;
+	networkManager.install(
+		QStringLiteral("small"),
+		[&done, &error](bool ok, const QString& message)
+		{
+			done = true;
+			error = ok ? QString() : message;
+		}
+	);
+	QTRY_VERIFY_WITH_TIMEOUT(done, 10000);
+	QVERIFY(error.contains(QStringLiteral("Download failed")));
+	QCOMPARE(
+		networkManager.status(QStringLiteral("small")).m_state,
+		deck::SpeechModelStatus::State::Missing
+	);
+
+	QVERIFY(fixture.writeManifest());
+	const QString blockedRoot =
+		QDir(fixture.m_temporary.path()).filePath(QStringLiteral("blocked cache"));
+	writeBytes(blockedRoot, QByteArrayLiteral("not a directory"));
+	deck::SpeechModelManager blockedManager(blockedRoot, fixture.m_manifestPath);
+	bool blockedDone = false;
+	QString blockedError;
+	blockedManager.install(
+		QStringLiteral("small"),
+		[&blockedDone, &blockedError](bool ok, const QString& message)
+		{
+			blockedDone = true;
+			blockedError = ok ? QString() : message;
+		}
+	);
+	QTRY_VERIFY_WITH_TIMEOUT(blockedDone, 10000);
+	QVERIFY(blockedError.contains(QStringLiteral("staging")));
+	QCOMPARE(
+		blockedManager.status(QStringLiteral("small")).m_state,
+		deck::SpeechModelStatus::State::Missing
+	);
+}
+
 void AudioTest::speechSetupControllerStatesAndProbe()
 {
 	ScopedEnvironment workerOverride("PLAYTEST_WORKER");
@@ -616,8 +662,7 @@ void AudioTest::speechSetupControllerStatesAndProbe()
 	const QDir root(fixture.m_temporary.path());
 	const QString decoyWorking = root.filePath(QStringLiteral("decoy work"));
 	writeBytes(
-		QDir(decoyWorking).filePath(QStringLiteral("playtest/worker.py")),
-		QByteArrayLiteral("decoy")
+		QDir(decoyWorking).filePath(QStringLiteral("worker/worker.py")), QByteArrayLiteral("decoy")
 	);
 	const QString configPath = root.filePath(QStringLiteral("config.json"));
 	QJsonObject project;

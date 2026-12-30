@@ -17,8 +17,8 @@ function New-FakePackageTree {
     param([string]$Root)
     $source = Join-Path $Root "source tree"
     $build = Join-Path $Root "build tree\native"
-    Write-TextFile (Join-Path $source "playtest\worker.py") "print('worker')`n"
-    Write-TextFile (Join-Path $source "playtest\requirements.txt") "faster-whisper==1.2.1`n"
+    Write-TextFile (Join-Path $source "worker\worker.py") "print('worker')`n"
+    Write-TextFile (Join-Path $source "worker\requirements.txt") "faster-whisper==1.2.1`n"
     Write-TextFile (Join-Path $source "native\deploy\model-manifest.json") "{`"format`":`"playtest-deck-model-manifest`",`"version`":1,`"models`":[]}`n"
     Write-TextFile (Join-Path $source "native\testsupport\fixtures\speech\transcription-check.wav") "wav"
     Write-TextFile (Join-Path $source "native\deploy\package-windows-readme.txt") "readme`n"
@@ -155,7 +155,14 @@ try {
 
     $sourceRootRun = Invoke-Package -BuildDir $tree.Build -SourceDir $tree.Source -Destination $tree.Source -Windeployqt $tree.Stub
     Assert-True ($sourceRootRun.Code -ne 0) "source root destination is refused"
-    Assert-True (Test-Path -LiteralPath (Join-Path $tree.Source "playtest\worker.py") -PathType Leaf) "source tree preserved"
+    Assert-True (Test-Path -LiteralPath (Join-Path $tree.Source "worker\worker.py") -PathType Leaf) "source tree preserved"
+    $legacyFiles = @(Get-ChildItem -LiteralPath $destination -Recurse -File -Force | Where-Object {
+        $_.Name -in @("index.html", "deck.js", "deck.css", "token.json", "notify.ps1", "screenshot.ps1", "server.mjs", "action.mjs") -or
+        $_.DirectoryName -match '[\\/]web([\\/]|$)'
+    })
+    Assert-True ($legacyFiles.Count -eq 0) "staged package contains no legacy web, token, HTTP server or script files"
+    $sourceHits = @(Get-ChildItem -LiteralPath (Join-Path $tree.Source "native") -Recurse -File -Include *.cpp, *.hpp -ErrorAction SilentlyContinue | Select-String -Pattern 'QTcpServer|QHttpServer|QHostAddress|PLAYTEST_TOKEN|Bearer ' -ErrorAction SilentlyContinue)
+    Assert-True ($sourceHits.Count -eq 0) "native source contains no HTTP listener or token authentication"
 
     $noManifestTree = New-FakePackageTree -Root (Join-Path $root "no manifest tree")
     Remove-Item -LiteralPath (Join-Path $noManifestTree.Build "playtest-deck-manifest.json")

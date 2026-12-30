@@ -75,6 +75,20 @@ namespace
 		return file.readAll();
 	}
 
+	QMap<QString, QByteArray> snapshotDirectory(const QString& root)
+	{
+		QMap<QString, QByteArray> snapshot;
+		QDirIterator iterator(
+			root, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories
+		);
+		while (iterator.hasNext())
+		{
+			const QString path = iterator.next();
+			snapshot.insert(QDir(root).relativeFilePath(path), readBytes(path));
+		}
+		return snapshot;
+	}
+
 	QString localTime(const QString& iso)
 	{
 		const QDateTime parsed = QDateTime::fromString(iso, Qt::ISODateWithMs);
@@ -117,6 +131,7 @@ void ReportTest::legacyFixturesReadOnlyAndRejectUnknownOrUnsafe()
 	QTemporaryDir temporary;
 	QVERIFY(temporary.isValid());
 	const QString source = fixturesRoot();
+	const QMap<QString, QByteArray> beforeFixtures = snapshotDirectory(source);
 
 	const QString schema1Json =
 		QDir(source).filePath(QStringLiteral("schema1/legacy/session.json"));
@@ -150,6 +165,57 @@ void ReportTest::legacyFixturesReadOnlyAndRejectUnknownOrUnsafe()
 	QVERIFY(!schema2->m_state.m_observations.first().m_structuredBug);
 	QCOMPARE(readBytes(schema1Json), beforeSchema1);
 	QCOMPARE(readBytes(schema2Json), beforeSchema2);
+
+	const QString schemalessJson =
+		QDir(source).filePath(QStringLiteral("schemaless/legacy/session.json"));
+	const QByteArray beforeSchemaless = readBytes(schemalessJson);
+	const auto schemaless = deck::SessionReader::readSession(
+		QDir(source).filePath(QStringLiteral("schemaless/legacy")), &error
+	);
+	QVERIFY2(schemaless.has_value(), qPrintable(error));
+	QCOMPARE(schemaless->m_schema, 1);
+	QVERIFY(schemaless->m_readOnly);
+	QCOMPARE(schemaless->m_state.m_observations.size(), 1);
+	QCOMPARE(
+		schemaless->m_state.m_observations.first().m_screenshots.first().m_status,
+		QStringLiteral("pending")
+	);
+	QCOMPARE(readBytes(schemalessJson), beforeSchemaless);
+
+	const QString pendingJson =
+		QDir(source).filePath(QStringLiteral("schema2/pending/session.json"));
+	const QByteArray beforePending = readBytes(pendingJson);
+	const auto pending = deck::SessionReader::readSession(
+		QDir(source).filePath(QStringLiteral("schema2/pending")), &error
+	);
+	QVERIFY2(pending.has_value(), qPrintable(error));
+	QCOMPARE(pending->m_state.m_observations.first().m_screenshots.size(), 2);
+	for (const auto& shot : pending->m_state.m_observations.first().m_screenshots)
+	{
+		QCOMPARE(shot.m_status, QStringLiteral("pending"));
+	}
+	QCOMPARE(readBytes(pendingJson), beforePending);
+
+	const QString failedJson = QDir(source).filePath(QStringLiteral("schema2/failed/session.json"));
+	const QByteArray beforeFailed = readBytes(failedJson);
+	const auto failed = deck::SessionReader::readSession(
+		QDir(source).filePath(QStringLiteral("schema2/failed")), &error
+	);
+	QVERIFY2(failed.has_value(), qPrintable(error));
+	QCOMPARE(
+		failed->m_state.m_observations.first().m_screenshots.first().m_status,
+		QStringLiteral("failed")
+	);
+	QCOMPARE(
+		failed->m_state.m_observations.first().m_screenshots.first().m_error,
+		QStringLiteral("No display")
+	);
+	QCOMPARE(failed->m_state.m_observations.first().m_transcriptStatus, QStringLiteral("failed"));
+	QCOMPARE(
+		failed->m_state.m_observations.first().m_transcriptError,
+		QStringLiteral("Model unavailable")
+	);
+	QCOMPARE(readBytes(failedJson), beforeFailed);
 
 	const QString futureDir = QDir(temporary.path()).filePath(QStringLiteral("future"));
 	QVERIFY(copyRecursively(QDir(source).filePath(QStringLiteral("schema2/saved")), futureDir));
@@ -196,6 +262,7 @@ void ReportTest::legacyFixturesReadOnlyAndRejectUnknownOrUnsafe()
 		deck::SessionReader::isSafeRelativePath(unsafeDir, QStringLiteral("screenshots/001.svg"))
 	);
 	QVERIFY(!QDirIterator(unsafeDir, QDir::Files).hasNext() || true);
+	QCOMPARE(snapshotDirectory(source), beforeFixtures);
 }
 
 void ReportTest::legacyReportsMatchSpecificationAndKeepSourceFiles()

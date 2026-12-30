@@ -1,52 +1,15 @@
 {
-	"eslint.workingDirectories": [{ "pattern": "./" }],
-	"eslint.validate": ["javascript", "javascriptreact", "typescript", "svelte"],
-	// "always" also runs the fixes on auto-save (focus change / window change), not just Ctrl+S.
-	// sortMembers stays "explicit" so an auto-save never reorders class members.
+	"editor.formatOnSave": false,
 	"editor.codeActionsOnSave": {
-		"source.fixAll": "always",
-		"source.fixAll.eslint": "always",
 		"source.organizeImports": "never",
-		"source.sortMembers": "explicit",
-		"source.fixAll.stylelint": "explicit"
+		"source.sortMembers": "explicit"
 	},
-	"editor.formatOnSave": true,
-	"editor.formatOnSaveMode": "file",
-	"editor.defaultFormatter": "esbenp.prettier-vscode",
-
-	// Match Prettier (endOfLine: 'lf') and .gitattributes on Windows.
 	"files.eol": "\n",
 	"files.insertFinalNewline": true,
+	"C_Cpp.default.cppStandard": "c++20",
 	"prettier.requireConfig": true,
-	"prettier.resolveGlobalModules": false,
-
-	"[json]": {
+	"[markdown]": {
 		"editor.defaultFormatter": "esbenp.prettier-vscode",
-		// Language overrides merge with the global codeActionsOnSave, so `{}` disables nothing.
-		// The Sort JSON extension (richie5um2.vscode-sort-json) answers source.fixAll by sorting
-		// every key; block it so hand-ordered sheets such as balancing/items.json keep their order.
-		"editor.codeActionsOnSave": {
-			"source.fixAll.sortJSON": "never"
-		}
-	},
-	"[jsonc]": {
-		"editor.defaultFormatter": "esbenp.prettier-vscode"
-	},
-
-	// Stylelint
-	"stylelint.validate": ["css", "postcss", "scss", "svelte"],
-	"stylelint.run": "onSave",
-	"css.validate": false,
-	"less.validate": false,
-	"scss.validate": false,
-
-	// Prettier with prettier-plugin-svelte (from prettier.config.js), same as `npm run format`.
-	"[svelte]": {
-		"editor.defaultFormatter": "esbenp.prettier-vscode",
-		"editor.codeActionsOnSave": {
-			"source.fixAll": "always",
-			"source.fixAll.eslint": "always",
-			"source.fixAll.stylelint": "explicit"
-		}
+		"editor.formatOnSave": true
 	}
 }

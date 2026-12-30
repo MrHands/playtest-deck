@@ -85,8 +85,8 @@ $executables = @(
     (Join-Path $buildDirResolved "playtest-deck-launcher.exe")
 )
 $assets = @(
-    (Join-Path $sourceDirResolved "playtest/worker.py"),
-    (Join-Path $sourceDirResolved "playtest/requirements.txt"),
+    (Join-Path $sourceDirResolved "worker/worker.py"),
+    (Join-Path $sourceDirResolved "worker/requirements.txt"),
     (Join-Path $sourceDirResolved "native/deploy/model-manifest.json"),
     (Join-Path $sourceDirResolved "native/deploy/package-windows-readme.txt"),
     (Join-Path $sourceDirResolved "native/deploy/install-mirabox.ps1"),
@@ -225,8 +225,8 @@ try {
     foreach ($executable in $executables) {
         Copy-Item -LiteralPath $executable -Destination $binDir
     }
-    Copy-Item -LiteralPath (Join-Path $sourceDirResolved "playtest/worker.py") -Destination $shareDir
-    Copy-Item -LiteralPath (Join-Path $sourceDirResolved "playtest/requirements.txt") -Destination $shareDir
+    Copy-Item -LiteralPath (Join-Path $sourceDirResolved "worker/worker.py") -Destination $shareDir
+    Copy-Item -LiteralPath (Join-Path $sourceDirResolved "worker/requirements.txt") -Destination $shareDir
     Copy-Item -LiteralPath (Join-Path $sourceDirResolved "native/deploy/model-manifest.json") -Destination $shareDir
     $fixtureDir = Join-Path $shareDir "fixtures\speech"
     New-Item -ItemType Directory -Force -Path $fixtureDir | Out-Null

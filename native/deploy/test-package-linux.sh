@@ -28,8 +28,8 @@ make_tree() {
 	tree_root=$1
 	make_source="$tree_root/source tree"
 	make_build="$tree_root/build tree/native"
-	write_file "$make_source/playtest/worker.py" "print('worker')\n"
-	write_file "$make_source/playtest/requirements.txt" "faster-whisper==1.2.1\n"
+	write_file "$make_source/worker/worker.py" "print('worker')\n"
+	write_file "$make_source/worker/requirements.txt" "faster-whisper==1.2.1\n"
 	write_file "$make_source/native/deploy/model-manifest.json" "{\"format\":\"playtest-deck-model-manifest\",\"version\":1,\"models\":[]}\n"
 	write_file "$make_source/native/deploy/AppRun" "#!/bin/sh\n"
 	write_file "$make_source/native/deploy/playtest-deck.desktop" "[Desktop Entry]\n"
@@ -105,7 +105,11 @@ if sh "$script" "$build_dir" "$source_dir" "$source_dir" > "$root/source.log" 2>
 else
 	pass "source root destination is refused"
 fi
-[ -f "$source_dir/playtest/worker.py" ] && pass "source tree preserved" || fail "source tree changed"
+[ -f "$source_dir/worker/worker.py" ] && pass "source tree preserved" || fail "source tree changed"
+legacy_count=$(find "$destination" -type f \( -name index.html -o -name deck.js -o -name deck.css -o -name token.json -o -name notify.ps1 -o -name screenshot.ps1 -o -name server.mjs -o -name action.mjs \) | wc -l)
+[ "$legacy_count" -eq 0 ] && pass "staged package contains no legacy web, token, HTTP server or script files" || fail "legacy files found in staged package"
+source_hits=$(grep -REn 'QTcpServer|QHttpServer|QHostAddress|PLAYTEST_TOKEN|Bearer ' "$source_dir/native" --include='*.cpp' --include='*.hpp' 2>/dev/null | wc -l)
+[ "$source_hits" -eq 0 ] && pass "native source contains no HTTP listener or token authentication" || fail "HTTP listener or token reference found in native source"
 
 mkdir -p "$root/reject"
 write_file "$root/reject/keep.txt" "keep"

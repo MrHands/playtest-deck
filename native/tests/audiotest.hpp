@@ -12,6 +12,7 @@ private slots:
 	void workerScriptPathResolvesWorkingBundledAndFallbackLocations();
 	void speechRuntimeResolutionIgnoresDecoyWorkingDirectories();
 	void speechModelManagerInstallsVerifiesImportsAndRejectsDamagedFiles();
+	void speechModelManagerReportsNetworkAndCacheFailures();
 	void speechSetupControllerStatesAndProbe();
 	void transcriptionQueueSerializesOrdersAndRetries();
 };

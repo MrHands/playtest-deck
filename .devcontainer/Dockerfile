@@ -14,8 +14,6 @@ RUN dnf install -y --setopt=install_weak_deps=False \
         git \
         mesa-dri-drivers \
         ninja-build \
-        nodejs \
-        npm \
         pipewire-libs \
         qt6-qtbase-devel \
         qt6-qtmultimedia-devel \

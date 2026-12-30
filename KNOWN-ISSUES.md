@@ -17,6 +17,7 @@ Status values:
 - **Open** - the gap is accepted and the affected row is unqualified.
 - **Deferred** - the work is intentionally postponed to a separately authorized change.
 - **Non-qualified** - a verification path failed and must not be used as a fallback.
+- **Resolved** - evidence recorded for the scoped retirement or gap; kept for history.
 
 ## KI-1: Windows display changes, mixed DPI and runtime scale are unverified
 
@@ -144,19 +145,24 @@ Status values:
 - **Verify:** if required later, repeat capture and acceptance in a true interactive clean-account
   session.
 
-## KI-10: Legacy Node/web retirement is deferred
+## KI-10: Legacy Node/web retirement
 
-- **Area:** Legacy application retirement. **Status:** Deferred.
-- **Observed evidence:** The native Qt product is implemented and the legacy `Playtest Recorder`
-  logon task was disabled. `web/`, the Node HTTP/control/launcher implementation, token setup and
-  obsolete service definitions remain in the release, and `npm test` plus the legacy commands remain
-  runnable. Semantic parity, regression coverage and the acceptance gate were not closed for a
-  legacy removal.
-- **Impact:** The shipping product still contains the legacy implementation during migration. Both
-  versions must not recover or rewrite the same live sessions.
-- **Verify:** write and authorize a separate retirement plan only after parity, regression and
-  acceptance evidence are recorded; move required fixtures, remove legacy code, and update the
-  README, package notices and release instructions.
+- **Area:** Legacy application retirement. **Status:** Resolved on 2026-12-30 under explicit user
+  authorization.
+- **Observed evidence:** The native Qt application is the sole implementation and installation path.
+  `worker/worker.py` and `worker/requirements.txt` replace the moved worker files while preserving
+  the installed `share/playtest-deck` contract; session fixtures moved to
+  `native/testsupport/fixtures/sessions/` with schema-less, schema 1, schema 2 and future-schema
+  coverage. Legacy `playtest/*.mjs`, web assets, token/dashboard, service, Node package metadata and
+  the Node CI job were removed after the parity mapping and deletion-gate checks recorded in
+  [docs/node-retirement-parity.md](docs/node-retirement-parity.md) and the qualification checklist;
+  `prettier.config.js` remains only for optional Markdown documentation formatting.
+  `ctest --preset dev --output-on-failure` including `no-http-listener` and deployment script checks
+  passed on the native-only tree; the staged package contains no legacy web/token/HTTP assets.
+- **Impact:** No legacy Node/web implementation remains. Historical migration evidence stays dated
+  in the docs; legacy imported media remains read-only and is never rewritten.
+- **Verify:** No separate legacy retirement remains. Keep the parity record and native-only checks
+  as regression evidence for future package changes.
 
 ## KI-11: Fedora KDE desktop coverage is unavailable
 

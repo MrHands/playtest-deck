@@ -1694,6 +1694,95 @@ void SessionTest::retainedPromptUsedOnRetryAfterProjectEdit()
 	QVERIFY(legacy.m_projectPrompt.isEmpty());
 }
 
+void SessionTest::controllerImportLegacyConfigurationIsExplicit()
+{
+	Fixture fixture(false, true);
+	const QDir root(fixture.m_temporary.path());
+	const QDir legacyDir(root.filePath(QStringLiteral("legacy config")));
+	QVERIFY(QDir().mkpath(legacyDir.absolutePath()));
+	const QDir legacySessions(legacyDir.filePath(QStringLiteral("legacy-sessions")));
+	QVERIFY(QDir().mkpath(legacySessions.filePath(QStringLiteral("demo/2026-12-28-001"))));
+	QJsonObject legacySession;
+	legacySession.insert(QStringLiteral("schema"), 1);
+	legacySession.insert(QStringLiteral("project"), QStringLiteral("demo"));
+	legacySession.insert(QStringLiteral("id"), QStringLiteral("2026-12-28-001"));
+	legacySession.insert(QStringLiteral("label"), QStringLiteral("Legacy Demo"));
+	legacySession.insert(QStringLiteral("startedAt"), QStringLiteral("2026-12-28T00:00:00.000Z"));
+	legacySession.insert(QStringLiteral("status"), QStringLiteral("complete"));
+	QJsonArray observations;
+	QJsonObject observation;
+	observation.insert(QStringLiteral("id"), QStringLiteral("001"));
+	observation.insert(QStringLiteral("kind"), QStringLiteral("note"));
+	observation.insert(QStringLiteral("capturedAt"), QStringLiteral("2026-12-28T00:00:01.000Z"));
+	observation.insert(QStringLiteral("transcript"), QStringLiteral("Legacy note"));
+	observations.append(observation);
+	legacySession.insert(QStringLiteral("observations"), observations);
+	QFile sessionFile(legacySessions.filePath(QStringLiteral("demo/2026-12-28-001/session.json")));
+	QVERIFY(sessionFile.open(QIODevice::WriteOnly));
+	sessionFile.write(QJsonDocument(legacySession).toJson());
+	sessionFile.close();
+
+	QJsonObject project;
+	project.insert(QStringLiteral("label"), QStringLiteral("Legacy Demo"));
+	project.insert(QStringLiteral("repo"), QStringLiteral("../legacy repo"));
+	QJsonObject projects;
+	projects.insert(QStringLiteral("demo"), project);
+	QJsonObject recording;
+	recording.insert(QStringLiteral("maxSeconds"), 30);
+	QJsonObject legacyConfig;
+	legacyConfig.insert(QStringLiteral("outputDir"), QStringLiteral("legacy-sessions"));
+	legacyConfig.insert(QStringLiteral("projects"), projects);
+	legacyConfig.insert(QStringLiteral("recording"), recording);
+	const QString legacyConfigPath = legacyDir.filePath(QStringLiteral("config.json"));
+	QFile configFile(legacyConfigPath);
+	QVERIFY(configFile.open(QIODevice::WriteOnly));
+	configFile.write(QJsonDocument(legacyConfig).toJson());
+	configFile.close();
+
+	QSignalSpy projectsSpy(fixture.m_controller.get(), &deck::SessionController::projectsChanged);
+	const auto imported = fixture.m_controller->importLegacyConfiguration(legacyConfigPath);
+	QVERIFY2(imported.m_accepted, qPrintable(imported.m_error));
+	QCOMPARE(projectsSpy.count(), 1);
+	QVERIFY(fixture.m_projectsStore.project(QStringLiteral("demo")).has_value());
+	QCOMPARE(
+		fixture.m_projectsStore.project(QStringLiteral("demo"))->m_repo,
+		QDir::cleanPath(legacyDir.absoluteFilePath(QStringLiteral("../legacy repo")))
+	);
+	QCOMPARE(
+		fixture.m_projectsStore.legacyOutputDirectory(),
+		QDir::cleanPath(legacySessions.absolutePath())
+	);
+	QVERIFY(
+		fixture.m_projectsStore.outputDirectory() != fixture.m_projectsStore.legacyOutputDirectory()
+	);
+	const auto legacyHistory =
+		deck::SessionReader::readAll(fixture.m_projectsStore.legacyOutputDirectory());
+	QVERIFY(!legacyHistory.isEmpty());
+
+	const auto started = fixture.m_controller->execute(fixture.start(QStringLiteral("demo")));
+	QVERIFY(started.m_accepted);
+	QVERIFY(!fixture.m_gitRequests.isEmpty());
+	fixture.m_controller->completeGit(fixture.m_gitRequests.takeFirst(), deck::GitSnapshotResult{});
+	const auto blocked = fixture.m_controller->importLegacyConfiguration(legacyConfigPath);
+	QCOMPARE(blocked.m_statusCode, 409);
+	QVERIFY(blocked.m_error.contains(QStringLiteral("active")));
+	QVERIFY(fixture.m_controller->execute(fixture.end(QStringLiteral("demo"))).m_accepted);
+	const auto removed = fixture.m_controller->removeProject(QStringLiteral("demo"));
+	QVERIFY2(removed.m_accepted, qPrintable(removed.m_error));
+	const QString legacySessionPath =
+		legacySessions.filePath(QStringLiteral("demo/2026-12-28-001/session.json"));
+	QFile beforeFile(legacySessionPath);
+	QVERIFY(beforeFile.open(QIODevice::ReadOnly));
+	const QByteArray before = beforeFile.readAll();
+	beforeFile.close();
+	const auto remaining =
+		deck::SessionReader::readAll(fixture.m_projectsStore.legacyOutputDirectory());
+	QVERIFY(!remaining.isEmpty());
+	QFile afterFile(legacySessionPath);
+	QVERIFY(afterFile.open(QIODevice::ReadOnly));
+	QCOMPARE(afterFile.readAll(), before);
+}
+
 void SessionTest::gitProviderReportsMissingGitExplicitly()
 {
 	deck::GitMetadataProvider provider;
