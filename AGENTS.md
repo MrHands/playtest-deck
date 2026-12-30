@@ -20,6 +20,18 @@ workflow changes. Maintain build commands, target boundaries and test procedures
   (KI-10). Keep the native app as the sole implementation. Preserve historical evidence and
   read-only compatibility with earlier recordings.
 
+## Versioning
+
+Playtest Deck uses semantic versioning (`MAJOR.MINOR.PATCH`) in `CMakeLists.txt`; packaging derives
+from that project version.
+
+- A bug fix increments the patch version (0.0.x).
+- A new feature increments the minor version (0.x.0) and resets the patch version to 0.
+- A change that both fixes bugs and adds features increments the minor version.
+- A breaking change increments the major version (x.0.0); realistically, this should never happen.
+- Always ask the user before incrementing the minor or major version. Patch increments are always
+  fine.
+
 ## Plans and evidence
 
 Keep new plans in `plans/<topic>-plan.md`. Update relative links when moving them. Completed
