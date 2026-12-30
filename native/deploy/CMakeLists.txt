@@ -58,6 +58,12 @@ if(WIN32)
         endif()
     endif()
 else()
+    string(TIMESTAMP DECK_RELEASE_DATE "%Y-%m-%d" UTC)
+    configure_file(
+        "${CMAKE_CURRENT_SOURCE_DIR}/flatpak/io.github.MrHands.PlaytestDeck.metainfo.xml.in"
+        "${CMAKE_BINARY_DIR}/native/io.github.MrHands.PlaytestDeck.metainfo.xml"
+        @ONLY
+    )
     find_program(DECK_BASH NAMES bash)
     if(DECK_BASH)
         add_custom_target(
@@ -73,5 +79,19 @@ else()
             VERBATIM
         )
         add_dependencies(package-linux playtest-deck playtest-deck-cli)
+        find_program(DECK_FLATPAK_BUILDER NAMES flatpak-builder)
+        if(DECK_FLATPAK_BUILDER)
+            add_custom_target(
+                package-flatpak
+                COMMAND
+                    "${DECK_BASH}"
+                    "${DECK_PACKAGE_SCRIPT_DIR}/build-flatpak.sh"
+                    "${CMAKE_BINARY_DIR}/package/flatpak"
+                    "${PROJECT_VERSION}"
+                COMMENT "Building the Linux Flatpak bundle"
+                VERBATIM
+            )
+            add_dependencies(package-flatpak playtest-deck playtest-deck-cli)
+        endif()
     endif()
 endif()

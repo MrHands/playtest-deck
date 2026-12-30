@@ -9,7 +9,7 @@ belong to the same observation. Take one more screenshot and it gets its own ent
 Playtest Deck runs in your system tray. Your screenshots, recordings and transcripts stay on your
 computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 
-[Download for Windows](https://github.com/MrHands/playtest-deck/releases) ·
+[Download for Windows and Linux](https://github.com/MrHands/playtest-deck/releases) ·
 [Known issues](KNOWN-ISSUES.md) ·
 [Report a problem](https://github.com/MrHands/playtest-deck/issues)
 
@@ -17,7 +17,8 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 
 ## Your first playtest
 
-1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package.
+1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package. On
+   Linux, install the `PlaytestDeck-x86_64.flatpak` bundle from the releases page.
 2. **Create your first project.** Give your game a name. If you use Git, select the repository
    folder to record which revision you tested.
 3. **Start a session.** Open your game and press **Start session**. When prompted, choose the window
@@ -112,9 +113,10 @@ that still launch the browser recorder.
 
 ## Platform support
 
-Windows is the primary platform. Linux builds are experimental, and screenshot capture on Wayland is
-currently disabled. See [known issues](KNOWN-ISSUES.md) for limitations around display scaling,
-microphone disconnection and desktop capture.
+Windows is the primary platform. A Linux Flatpak release is also available, but Linux builds are
+experimental and screenshot capture on Wayland is currently disabled. See
+[known issues](KNOWN-ISSUES.md) for limitations around display scaling, microphone disconnection and
+desktop capture.
 
 Found a problem? [Open an issue](https://github.com/MrHands/playtest-deck/issues) with your Playtest
 Deck version, operating system and steps to reproduce it. Please leave private recordings and

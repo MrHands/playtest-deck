@@ -200,9 +200,13 @@ Stage the AppDir with `cmake --build --preset dev --target package-linux`. Check
 manifest, worker, model manifest and speech fixture. Run installation commands only on an authorized
 test account.
 
-Build the Flatpak bundle in the ignored `build/` directory.
+Build the Flatpak bundle with `cmake --build --preset dev --target package-flatpak` (written under
+`solution/package/flatpak/` and verified against the CMake project version), or directly in the
+ignored `build/` directory. The bundle installs the generated product manifest and AppStream
+metainfo, so `flatpak info` reports the project version.
 
 ```sh
+cmake --build --preset dev --target package-flatpak
 native/deploy/build-flatpak.sh
 flatpak install --user build/PlaytestDeck-x86_64.flatpak
 flatpak run io.github.MrHands.PlaytestDeck

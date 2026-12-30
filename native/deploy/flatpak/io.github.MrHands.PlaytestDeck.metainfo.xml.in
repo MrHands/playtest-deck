@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.MrHands.PlaytestDeck</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Playtest Deck</name>
+  <summary>Record spoken notes and screenshots during playtests</summary>
+  <description>
+    <p>
+      Playtest Deck runs in the system tray and captures timestamped notes, screenshots and bug
+      reports while you play. It transcribes speech locally and exports a Markdown report with
+      working links to the recorded evidence.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.MrHands.PlaytestDeck.desktop</launchable>
+  <url type="homepage">https://github.com/MrHands/playtest-deck</url>
+  <url type="bugtracker">https://github.com/MrHands/playtest-deck/issues</url>
+  <releases>
+    <release version="@PROJECT_VERSION@" date="@DECK_RELEASE_DATE@"/>
+  </releases>
+</component>
