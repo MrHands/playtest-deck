@@ -16,6 +16,7 @@
 #include "../audio/workeradapter.hpp"
 #include "diagnosticsdialog.hpp"
 #include "launchergenerator.hpp"
+#include "speechsettingswidget.hpp"
 
 DiagnosticsDialog::DiagnosticsDialog(
 	deck::ProjectStore* projects,
@@ -65,6 +66,10 @@ DiagnosticsDialog::DiagnosticsDialog(
 	m_check->setObjectName(QStringLiteral("diagnosticsVerifyOffline"));
 	m_check->setEnabled(m_speechSetup != nullptr);
 	buttons->addWidget(m_check);
+	m_restore = new QPushButton(QStringLiteral("Restore installation…"));
+	m_restore->setObjectName(QStringLiteral("diagnosticsRestoreModel"));
+	m_restore->setVisible(false);
+	buttons->addWidget(m_restore);
 	auto* launchers = new QPushButton(QStringLiteral("Generate MiraBox launchers"));
 	launchers->setObjectName(QStringLiteral("diagnosticsGenerateLaunchers"));
 	buttons->addWidget(launchers);
@@ -104,6 +109,7 @@ DiagnosticsDialog::DiagnosticsDialog(
 	outer->addLayout(closeRow);
 
 	connect(m_check, &QPushButton::clicked, this, &DiagnosticsDialog::checkWorker);
+	connect(m_restore, &QPushButton::clicked, this, &DiagnosticsDialog::restoreModel);
 	connect(launchers, &QPushButton::clicked, this, &DiagnosticsDialog::generateLaunchers);
 	connect(enable, &QPushButton::clicked, this, &DiagnosticsDialog::enableStartup);
 	connect(disable, &QPushButton::clicked, this, &DiagnosticsDialog::disableStartup);
@@ -180,11 +186,19 @@ void DiagnosticsDialog::refresh()
 		m_check->setEnabled(
 			!m_speechSetup->isVerifying() && !m_speechSetup->isInstalling() && runtime.isValid()
 		);
+		const auto modelState = m_speechSetup->modelStatus().m_state;
+		const bool modelDamaged = modelState == deck::SpeechModelStatus::State::Invalid ||
+			modelState == deck::SpeechModelStatus::State::Incomplete;
+		m_restore->setVisible(modelDamaged);
+		m_restore->setEnabled(
+			!m_speechSetup->isVerifying() && !m_speechSetup->isInstalling() && runtime.isValid()
+		);
 	}
 	else
 	{
 		m_worker->setText(QStringLiteral("Local transcription setup controller is unavailable"));
 		m_check->setEnabled(false);
+		m_restore->setVisible(false);
 	}
 	QStringList devices;
 	for (const auto& device : deck::AudioRecorder::inputDevices())
@@ -256,13 +270,16 @@ QString DiagnosticsDialog::technicalDetails() const
 			QStringLiteral("Worker runtime state: ") + runtime.stateName() + QLatin1Char('\n') +
 			runtime.describe()
 		);
+		const QString modelInvocationPath = !m_speechSetup->resolvedModelPath().isEmpty()
+			? m_speechSetup->resolvedModelPath()
+			: !m_speechSetup->modelStatus().m_directory.isEmpty()
+			? m_speechSetup->modelStatus().m_directory + QStringLiteral(" (damaged or incomplete)")
+			: QStringLiteral("(model not installed)");
 		lines.append(
 			QStringLiteral("Probe invocation: --mode probe --model %1 --device %2 --compute-type "
 						   "%3 --cpu-threads %4 --language %5")
 				.arg(
-					m_speechSetup->resolvedModelPath().isEmpty()
-						? QStringLiteral("(model not installed)")
-						: m_speechSetup->resolvedModelPath(),
+					modelInvocationPath,
 					m_projects->whisper().m_device,
 					m_projects->whisper().m_computeType,
 					QString::number(m_projects->whisper().m_cpuThreads),
@@ -332,6 +349,17 @@ void DiagnosticsDialog::checkWorker()
 				QStringLiteral("Model is not installed. Install local transcription from Settings.")
 			);
 		}
+		else if (m_speechSetup->modelStatus().m_state == deck::SpeechModelStatus::State::Invalid ||
+				 m_speechSetup->modelStatus().m_state == deck::SpeechModelStatus::State::Incomplete)
+		{
+			m_workerResult->setText(
+				QStringLiteral(
+					"Model files are damaged or incomplete: %1\nUse Restore installation to "
+					"replace and verify the model."
+				)
+					.arg(m_speechSetup->modelStatus().m_error)
+			);
+		}
 		else
 		{
 			m_workerResult->setText(
@@ -342,6 +370,20 @@ void DiagnosticsDialog::checkWorker()
 	}
 }
 
+void DiagnosticsDialog::restoreModel()
+{
+	if (!m_speechSetup)
+	{
+		return;
+	}
+	if (SpeechSettingsWidget::confirmInstall(m_speechSetup, this, true))
+	{
+		m_workerResult->setText(
+			QStringLiteral("Restoring the local transcription model installation…")
+		);
+	}
+	refresh();
+}
 void DiagnosticsDialog::generateLaunchers()
 {
 	const QStringList projects = m_projects->projects().keys();

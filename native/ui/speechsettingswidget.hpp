@@ -18,6 +18,7 @@ public:
 
 	void refresh();
 	void installWithConsent();
+	static bool confirmInstall(deck::SpeechSetupController* setup, QWidget* parent, bool restore);
 
 private:
 	void chooseCustomWorker();

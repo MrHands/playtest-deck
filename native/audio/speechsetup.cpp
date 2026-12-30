@@ -1435,8 +1435,18 @@ namespace deck
 					appendLog(QStringLiteral("Model installed and activated"));
 					refresh();
 					emit workerConfigurationChanged();
+					if (m_verifyAfterInstall)
+					{
+						m_verifyAfterInstall = false;
+						appendLog(QStringLiteral("Verifying restored model installation offline"));
+						if (!verifyOffline())
+						{
+							appendLog(QStringLiteral("Restored model verification could not start"));
+						}
+					}
 					return;
 				}
+				m_verifyAfterInstall = false;
 				if (error.contains(QStringLiteral("cancel"), Qt::CaseInsensitive))
 				{
 					appendLog(QStringLiteral("Installation cancelled; previous model retained"));
@@ -1452,6 +1462,54 @@ namespace deck
 		return true;
 	}
 
+	bool SpeechSetupController::restoreModelInstallation()
+	{
+		if (m_verifying || m_installing || m_models->isInstalling())
+		{
+			return false;
+		}
+		refresh();
+		if (!m_runtime.isValid())
+		{
+			appendLog(QStringLiteral("Cannot restore a model: worker runtime is missing"));
+			setState(
+				State::WorkerMissing,
+				QStringLiteral("Worker missing or incompatible"),
+				m_runtime.m_error
+			);
+			return false;
+		}
+		const auto entry = selectedModel();
+		if (!entry)
+		{
+			setState(
+				State::Failed,
+				QStringLiteral("Model is not supported by the manifest"),
+				m_modelStatus.m_error
+			);
+			return false;
+		}
+		if (m_modelStatus.m_state == SpeechModelStatus::State::Present)
+		{
+			return verifyOffline();
+		}
+		appendLog(QStringLiteral(
+					  "Restoring %1: damaged or incomplete files will be replaced after a verified "
+					  "download"
+		)
+					  .arg(entry->m_displayName));
+		m_verifyAfterInstall = true;
+		if (!startInstall())
+		{
+			m_verifyAfterInstall = false;
+			return false;
+		}
+		if (!m_verifyAfterInstall && m_state == State::Failed)
+		{
+			return false;
+		}
+		return true;
+	}
 	void SpeechSetupController::cancelInstall()
 	{
 		if (!m_installing && !m_models->isInstalling())
@@ -1482,7 +1540,10 @@ namespace deck
 		}
 		if (m_modelStatus.m_state != SpeechModelStatus::State::Present)
 		{
-			appendLog(QStringLiteral("Offline check failed: model is not present"));
+			const QString reason = m_modelStatus.m_error.isEmpty()
+				? QStringLiteral("model is not present")
+				: m_modelStatus.m_error;
+			appendLog(QStringLiteral("Offline check failed: ") + reason);
 			return false;
 		}
 		QString verifyError;

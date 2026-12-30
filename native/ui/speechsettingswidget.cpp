@@ -111,8 +111,10 @@ void SpeechSettingsWidget::refresh()
 	const bool installing = state == deck::SpeechSetupController::State::Installing;
 	const bool verifying = state == deck::SpeechSetupController::State::Verifying;
 	const bool runtimeValid = m_setup->runtime().isValid();
-	const bool modelPresent =
-		m_setup->modelStatus().m_state == deck::SpeechModelStatus::State::Present;
+	const auto modelState = m_setup->modelStatus().m_state;
+	const bool modelPresent = modelState == deck::SpeechModelStatus::State::Present;
+	const bool modelDamaged = modelState == deck::SpeechModelStatus::State::Invalid ||
+		modelState == deck::SpeechModelStatus::State::Incomplete;
 	m_progress->setVisible(installing || verifying);
 	m_progress->setRange(0, verifying ? 0 : 100);
 	if (installing)
@@ -168,7 +170,9 @@ void SpeechSettingsWidget::refresh()
 	case deck::SpeechSetupController::State::Failed:
 		m_primary->setVisible(true);
 		m_primary->setText(
-			modelPresent ? QStringLiteral("Retry verification") : QStringLiteral("Retry install")
+			modelPresent	   ? QStringLiteral("Retry verification")
+				: modelDamaged ? QStringLiteral("Restore installation")
+							   : QStringLiteral("Retry install")
 		);
 		break;
 	}
@@ -210,15 +214,17 @@ void SpeechSettingsWidget::primaryAction()
 	case deck::SpeechSetupController::State::RuntimeReadyModelAbsent:
 	case deck::SpeechSetupController::State::Failed:
 	{
-		const bool modelPresent =
-			m_setup->modelStatus().m_state == deck::SpeechModelStatus::State::Present;
+		const auto modelState = m_setup->modelStatus().m_state;
+		const bool modelPresent = modelState == deck::SpeechModelStatus::State::Present;
+		const bool modelDamaged = modelState == deck::SpeechModelStatus::State::Invalid ||
+			modelState == deck::SpeechModelStatus::State::Incomplete;
 		if (modelPresent)
 		{
 			m_setup->verifyOffline();
 		}
 		else
 		{
-			installWithConsent();
+			confirmInstall(m_setup, this, modelDamaged);
 		}
 		break;
 	}
@@ -234,34 +240,61 @@ void SpeechSettingsWidget::primaryAction()
 
 void SpeechSettingsWidget::installWithConsent()
 {
-	const auto entry = m_setup->selectedModel();
+	confirmInstall(m_setup, this, false);
+}
+
+bool SpeechSettingsWidget::confirmInstall(
+	deck::SpeechSetupController* setup, QWidget* parent, bool restore
+)
+{
+	if (!setup)
+	{
+		return false;
+	}
+	const auto entry = setup->selectedModel();
 	if (!entry)
 	{
-		return;
+		return false;
 	}
-	QMessageBox consent(this);
-	consent.setWindowTitle(QStringLiteral("Install local transcription"));
-	consent.setIcon(QMessageBox::Question);
-	consent.setText(QStringLiteral("Install %1?").arg(entry->m_displayName));
-	const QString location = QDir(m_setup->modelCacheRoot())
+	const QString location = QDir(setup->modelCacheRoot())
 								 .filePath(entry->m_id + QStringLiteral("-") + entry->m_revision);
+	QMessageBox consent(parent);
+	consent.setWindowTitle(
+		restore ? QStringLiteral("Restore local transcription")
+				: QStringLiteral("Install local transcription")
+	);
+	consent.setIcon(QMessageBox::Question);
+	consent.setText(
+		restore ? QStringLiteral("Restore %1?").arg(entry->m_displayName)
+				: QStringLiteral("Install %1?").arg(entry->m_displayName)
+	);
 	consent.setInformativeText(
 		QStringLiteral(
-			"Model: %1\nEstimated download: %2 MB\nEstimated storage: %3 MB\n"
-			"Location: %4\n\nDownload only starts after you confirm. The previous working "
+			"%1\nModel: %2\nEstimated download: %3 MB\nEstimated storage: %4 MB\n"
+			"Location: %5\n\nDownload only starts after you confirm. The damaged or incomplete "
+			"files are replaced only after the new files are verified; the previous working "
 			"model is kept if installation fails or is cancelled."
 		)
-			.arg(entry->m_id)
-			.arg(QString::number(entry->m_downloadBytes / (1024.0 * 1024.0), 'f', 1))
-			.arg(QString::number(entry->m_storageBytes / (1024.0 * 1024.0), 'f', 1))
-			.arg(QDir::toNativeSeparators(location))
+			.arg(
+				restore
+					? QStringLiteral("Damaged or incomplete model files will be replaced and then "
+									 "verified offline.")
+					: QStringLiteral(
+						  "Local transcription will be installed and can be verified offline."
+					  ),
+				entry->m_id,
+				QString::number(entry->m_downloadBytes / (1024.0 * 1024.0), 'f', 1),
+				QString::number(entry->m_storageBytes / (1024.0 * 1024.0), 'f', 1),
+				QDir::toNativeSeparators(location)
+			)
 	);
 	consent.setStandardButtons(QMessageBox::Cancel | QMessageBox::Yes);
 	consent.setDefaultButton(QMessageBox::Cancel);
-	if (consent.exec() == QMessageBox::Yes)
+	if (consent.exec() != QMessageBox::Yes)
 	{
-		m_setup->startInstall();
+		return false;
 	}
+	return restore ? setup->restoreModelInstallation() : setup->startInstall();
 }
 
 void SpeechSettingsWidget::chooseCustomWorker()

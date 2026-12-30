@@ -351,6 +351,15 @@ void ProjectTest::speechSettingsPanelReachesReadyWithFakeWorker()
 	copy->click();
 	QVERIFY(QGuiApplication::clipboard()->text().contains(QStringLiteral("State: ready")));
 
+	const QString cachedModelPath = cacheRoot + QStringLiteral("/small-rev-1/model.bin");
+	QFile damage(cachedModelPath);
+	QVERIFY(damage.open(QIODevice::WriteOnly));
+	damage.write("damaged");
+	damage.close();
+	setup.refresh();
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	QCOMPARE(primary->text(), QStringLiteral("Restore installation"));
+
 	if (hadPython)
 	{
 		qputenv("PLAYTEST_WORKER_PYTHON", previousPython);

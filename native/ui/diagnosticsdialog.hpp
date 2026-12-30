@@ -28,6 +28,7 @@ public:
 public slots:
 	void refresh();
 	void checkWorker();
+	void restoreModel();
 	void generateLaunchers();
 	void enableStartup();
 	void disableStartup();
@@ -51,5 +52,6 @@ private:
 	QPlainTextEdit* m_details;
 	QToolButton* m_detailsToggle;
 	QPushButton* m_check;
+	QPushButton* m_restore;
 	QPushButton* m_copy;
 };

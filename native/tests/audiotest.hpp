@@ -13,6 +13,7 @@ private slots:
 	void speechRuntimeResolutionIgnoresDecoyWorkingDirectories();
 	void speechModelManagerInstallsVerifiesImportsAndRejectsDamagedFiles();
 	void speechModelManagerReportsNetworkAndCacheFailures();
+	void speechSetupControllerRestoresDamagedModel();
 	void speechSetupControllerStatesAndProbe();
 	void transcriptionQueueSerializesOrdersAndRetries();
 };

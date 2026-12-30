@@ -171,6 +171,7 @@ namespace deck
 		QString redactedDetails() const;
 
 		bool startInstall();
+		bool restoreModelInstallation();
 		void cancelInstall();
 		bool verifyOffline();
 		bool importLocalModel(const QString& folder);
@@ -215,5 +216,6 @@ namespace deck
 		QString m_lastConfigurationKey;
 		bool m_installing = false;
 		bool m_verifying = false;
+		bool m_verifyAfterInstall = false;
 	};
 } // namespace deck

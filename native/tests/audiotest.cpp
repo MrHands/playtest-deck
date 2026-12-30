@@ -639,6 +639,81 @@ void AudioTest::speechModelManagerReportsNetworkAndCacheFailures()
 	);
 }
 
+void AudioTest::speechSetupControllerRestoresDamagedModel()
+{
+	ScopedEnvironment workerOverride("PLAYTEST_WORKER");
+	ScopedEnvironment pythonOverride("PLAYTEST_WORKER_PYTHON");
+	ScopedEnvironment developerMode("PLAYTEST_DEVELOPER_MODE");
+	ScopedEnvironment probeFailure("FAKE_WORKER_PROBE_FAIL");
+	qunsetenv("PLAYTEST_DEVELOPER_MODE");
+	qunsetenv("FAKE_WORKER_PROBE_FAIL");
+	const QString python = pythonExecutable();
+	if (python.isEmpty())
+	{
+		QSKIP("Python is not installed");
+	}
+	qputenv("PLAYTEST_WORKER_PYTHON", python.toUtf8());
+	qputenv("PLAYTEST_WORKER", fakeWorkerPath().toUtf8());
+	TinyModelFixture fixture;
+	QVERIFY(fixture.prepare());
+	const QDir root(fixture.m_temporary.path());
+	const QString configPath = root.filePath(QStringLiteral("config.json"));
+	QJsonObject project;
+	project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+	QJsonObject projects;
+	projects.insert(QStringLiteral("demo"), project);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("model"), QStringLiteral("small"));
+	whisper.insert(QStringLiteral("device"), QStringLiteral("cpu"));
+	whisper.insert(QStringLiteral("computeType"), QStringLiteral("int8"));
+	whisper.insert(QStringLiteral("language"), QStringLiteral("en"));
+	whisper.insert(QStringLiteral("cpuThreads"), 2);
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	config.insert(QStringLiteral("projects"), projects);
+	config.insert(QStringLiteral("whisper"), whisper);
+	writeBytes(configPath, QJsonDocument(config).toJson());
+	deck::ProjectStore store;
+	QString error;
+	QVERIFY2(store.load(configPath, &error), qPrintable(error));
+
+	const QString cachedModelPath =
+		QDir(fixture.m_cacheRoot).filePath(QStringLiteral("small-rev-test"));
+	writeBytes(QDir(cachedModelPath).filePath(QStringLiteral("model.bin")), fixture.m_firstBytes);
+	writeBytes(
+		QDir(cachedModelPath).filePath(QStringLiteral("config.json")), fixture.m_secondBytes
+	);
+	deck::SpeechModelManager models(fixture.m_cacheRoot, fixture.m_manifestPath);
+	deck::SpeechSetupController setup(&store, &models);
+	setup.setApplicationDirectory(root.filePath(QStringLiteral("app/bin")));
+	setup.setWorkingDirectory(root.filePath(QStringLiteral("work")));
+	setup.setFixturePath(tinyFixturePath(fixture.m_temporary.path()));
+	setup.setExpectedPhrase(QStringLiteral("fake spoken phrase"));
+	setup.setProbeTimeoutMs(10000);
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::ModelPresent);
+
+	writeBytes(
+		QDir(cachedModelPath).filePath(QStringLiteral("model.bin")), QByteArrayLiteral("damaged")
+	);
+	setup.refresh();
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	QVERIFY(setup.summary().contains(QStringLiteral("damaged")));
+	QVERIFY(!setup.verifyOffline());
+	QVERIFY(setup.logs().join(QStringLiteral(" ")).contains(QStringLiteral("size mismatch")));
+
+	QSignalSpy probeSpy(&setup, &deck::SpeechSetupController::probeFinished);
+	QVERIFY(setup.restoreModelInstallation());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY2(probeSpy.at(0).at(0).toBool(), qPrintable(probeSpy.at(0).at(1).toString()));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Ready);
+	QCOMPARE(
+		models.status(QStringLiteral("small")).m_state, deck::SpeechModelStatus::State::Present
+	);
+	const QString logs = setup.logs().join(QStringLiteral(" "));
+	QVERIFY(logs.contains(QStringLiteral("Restoring")));
+	QVERIFY(logs.contains(QStringLiteral("Verifying restored model installation")));
+}
+
 void AudioTest::speechSetupControllerStatesAndProbe()
 {
 	ScopedEnvironment workerOverride("PLAYTEST_WORKER");

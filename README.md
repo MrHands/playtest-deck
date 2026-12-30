@@ -38,8 +38,10 @@ installed in **Settings → Local transcription**:
   model. Incomplete, damaged or cancelled installs stay recoverable.
 - Existing compatible model caches and local model folders can be imported offline. **Verify
   offline** checks the model files and runs the production worker invocation against the bundled
-  speech fixture with the configured device, compute type and language. Temporary test-only
-  overrides are `PLAYTEST_MODEL_MANIFEST`, `PLAYTEST_MODEL_CACHE` and `PLAYTEST_SPEECH_FIXTURE`.
+  speech fixture with the configured device, compute type and language. If installed files are
+  damaged or incomplete, **Restore installation** in Settings or Diagnostics replaces them after a
+  verified download and then verifies the restored model offline. Temporary test-only overrides are
+  `PLAYTEST_MODEL_MANIFEST`, `PLAYTEST_MODEL_CACHE` and `PLAYTEST_SPEECH_FIXTURE`.
 - Unpackaged developer builds require an explicit developer mode: `PLAYTEST_DEVELOPER_MODE=1` with
   `worker/.venv` and `worker/worker.py`, or `PLAYTEST_WORKER_PYTHON` and `PLAYTEST_WORKER` pointing
   at compatible trusted files. Current-directory script, Python and config discovery is not used in

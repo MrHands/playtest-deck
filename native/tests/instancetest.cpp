@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -348,6 +349,23 @@ void InstanceTest::diagnosticsSetupUsesInstalledWorkerLayout()
 	QVERIFY(workerResult);
 	dialog.checkWorker();
 	QVERIFY(workerResult->text().contains(QStringLiteral("not installed")));
-}
 
+	const QString damagedPath = root.filePath(QStringLiteral("model cache/small-rev-1/model.bin"));
+	writeFile(damagedPath, "wrong-size");
+	setup.refresh();
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	QPushButton* restore =
+		dialog.findChild<QPushButton*>(QStringLiteral("diagnosticsRestoreModel"));
+	QVERIFY(restore);
+	QVERIFY2(
+		!restore->isHidden(),
+		qPrintable(
+			setup.modelStatus().stateName() + QStringLiteral(" | ") + setup.summary() +
+			QStringLiteral(" | ") + setup.modelStatus().m_directory
+		)
+	);
+	QVERIFY(details->toPlainText().contains(QStringLiteral("damaged or incomplete")));
+	dialog.checkWorker();
+	QVERIFY(workerResult->text().contains(QStringLiteral("Restore installation")));
+}
 QTEST_MAIN(InstanceTest)
