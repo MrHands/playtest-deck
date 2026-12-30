@@ -13,6 +13,8 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 [Known issues](KNOWN-ISSUES.md) ·
 [Report a problem](https://github.com/MrHands/playtest-deck/issues)
 
+![Playtest Deck main window with capture controls, session log and session history](docs/images/main-window.png)
+
 ## Your first playtest
 
 1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package.
