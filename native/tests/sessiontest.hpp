@@ -24,6 +24,8 @@ private slots:
 	void projectValidationBoundariesAndUnknownSettings();
 	void retainedPromptUsedOnRetryAfterProjectEdit();
 	void controllerImportLegacyConfigurationIsExplicit();
+	void recoveryFinalizesInterruptedRecordingSession();
+	void recordingSettingsUpdatePersistsDevice();
 	void projectBoundariesPersist();
 	void sessionStoreSingleWriterLock();
 	void recoveryRepairsPendingWorkAndLeavesLegacyUntouched();

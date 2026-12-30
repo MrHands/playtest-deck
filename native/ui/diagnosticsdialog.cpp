@@ -201,18 +201,26 @@ void DiagnosticsDialog::refresh()
 		m_restore->setVisible(false);
 	}
 	QStringList devices;
+	QString configuredDescription;
+	const QString configured = m_projects->recording().m_audioDeviceId;
 	for (const auto& device : deck::AudioRecorder::inputDevices())
 	{
 		devices.append(
 			device.m_description + (device.m_isDefault ? QStringLiteral(" (default)") : QString())
 		);
+		if (!configured.isEmpty() && device.m_id == configured)
+		{
+			configuredDescription = device.m_description;
+		}
 	}
-	const QString configured = m_projects->recording().m_audioDeviceId;
+	const QString configuredText = configured.isEmpty() ? QStringLiteral("system default")
+		: !configuredDescription.isEmpty()
+		? configuredDescription
+		: QStringLiteral("configured device (not currently connected)");
 	m_devices->setText(
 		(devices.isEmpty() ? QStringLiteral("No microphone devices detected")
 						   : devices.join(QStringLiteral(", "))) +
-		QStringLiteral("\nConfigured device: ") +
-		(configured.isEmpty() ? QStringLiteral("system default") : configured)
+		QStringLiteral("\nConfigured device: ") + configuredText
 	);
 	const QString platform = QGuiApplication::platformName();
 #ifdef Q_OS_WIN

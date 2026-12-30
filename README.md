@@ -50,7 +50,9 @@ installed in **Settings → Local transcription**:
 The first Dictate action offers a contextual setup prompt with **Open local transcription
 settings**, **Record for later transcription** and **Skip**. Recordings are kept with an explicit
 unavailable message if transcription is not set up; screenshots, typed bugs and review never depend
-on it. Diagnostics shows runtime states, offers **Verify offline**, keeps long paths and raw
+on it. Settings also includes a **Microphone** selector (system default or a specific input device)
+and shows the recording limit; choose a physical microphone if a virtual audio device produces no
+usable audio. Diagnostics shows runtime states, offers **Verify offline**, keeps long paths and raw
 commands in expandable redacted details, and exposes **Generate MiraBox launchers**.
 
 ## Moving from the legacy recorder

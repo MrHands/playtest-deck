@@ -1783,6 +1783,56 @@ void SessionTest::controllerImportLegacyConfigurationIsExplicit()
 	QCOMPARE(afterFile.readAll(), before);
 }
 
+void SessionTest::recoveryFinalizesInterruptedRecordingSession()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QVERIFY(fixture.m_controller->execute(fixture.toggle()).m_accepted);
+	const auto sessions = fixture.m_store.sessions();
+	QCOMPARE(sessions.size(), 1);
+	auto* session = fixture.m_store.session(sessions.firstKey());
+	QVERIFY(session);
+	QCOMPARE(session->m_observations.size(), 1);
+	auto& observation = session->m_observations.first();
+	observation.m_recordingStatus = QStringLiteral("interrupted");
+	observation.m_recordingError = QStringLiteral("Service interrupted during recording");
+	observation.m_transcriptStatus = QStringLiteral("none");
+	for (auto& job : session->m_pendingJobs)
+	{
+		if (job.m_kind == deck::JobKind::Recording)
+		{
+			job.m_status = QStringLiteral("failed");
+		}
+	}
+	session->m_status = deck::SessionStatus::Finalizing;
+	session->m_endedAt = QStringLiteral("2026-12-30T09:20:00.000Z");
+	fixture.m_controller->resumePendingWork();
+	QCOMPARE(session->m_status, deck::SessionStatus::Complete);
+}
+
+void SessionTest::recordingSettingsUpdatePersistsDevice()
+{
+	Fixture fixture;
+	deck::RecordingConfig recording = fixture.m_projectsStore.recording();
+	recording.m_audioDeviceId = QStringLiteral("test-microphone-id");
+	recording.m_maxSeconds = 120;
+	QString error;
+	QVERIFY2(fixture.m_projectsStore.updateRecording(recording, &error), qPrintable(error));
+	QCOMPARE(
+		fixture.m_projectsStore.recording().m_audioDeviceId, QStringLiteral("test-microphone-id")
+	);
+	QCOMPARE(fixture.m_projectsStore.recording().m_maxSeconds, 120);
+	deck::ProjectStore reloaded;
+	QVERIFY2(reloaded.load(fixture.m_projectsStore.configPath(), &error), qPrintable(error));
+	QCOMPARE(reloaded.recording().m_audioDeviceId, QStringLiteral("test-microphone-id"));
+	QCOMPARE(reloaded.recording().m_maxSeconds, 120);
+	deck::RecordingConfig invalid = recording;
+	invalid.m_maxSeconds = 0;
+	QVERIFY(!reloaded.updateRecording(invalid, &error));
+	QVERIFY(error.contains(QStringLiteral("between 1 and 3600")));
+	QCOMPARE(reloaded.recording().m_maxSeconds, 120);
+}
+
 void SessionTest::gitProviderReportsMissingGitExplicitly()
 {
 	deck::GitMetadataProvider provider;

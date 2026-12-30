@@ -30,6 +30,7 @@
 #include <QVBoxLayout>
 #include <algorithm>
 
+#include "../audio/audiorecorder.hpp"
 #include "../audio/speechsetup.hpp"
 #include "../storage/reportexporter.hpp"
 #include "mainwindow.hpp"
@@ -741,6 +742,47 @@ void MainWindow::openSettingsDialog()
 	form->addRow(
 		QStringLiteral("Local UI preferences"),
 		new QLabel(QStringLiteral("Stored with QSettings, separate from project state."))
+	);
+	auto* microphone = new QComboBox;
+	microphone->setObjectName(QStringLiteral("microphoneSelector"));
+	microphone->addItem(QStringLiteral("System default"), QString());
+	for (const auto& device : deck::AudioRecorder::inputDevices())
+	{
+		microphone->addItem(
+			device.m_description +
+				(device.m_isDefault ? QStringLiteral(" (system default)") : QString()),
+			device.m_id
+		);
+	}
+	const QString configuredDevice = m_projects->recording().m_audioDeviceId;
+	int microphoneIndex = configuredDevice.isEmpty() ? 0 : microphone->findData(configuredDevice);
+	if (microphoneIndex < 0)
+	{
+		microphone->addItem(
+			QStringLiteral("Configured device (not currently connected)"), configuredDevice
+		);
+		microphoneIndex = microphone->count() - 1;
+	}
+	microphone->setCurrentIndex(microphoneIndex);
+	form->addRow(QStringLiteral("Microphone"), microphone);
+	form->addRow(
+		QStringLiteral("Recording limit"),
+		new QLabel(QStringLiteral("%1 seconds").arg(m_projects->recording().m_maxSeconds))
+	);
+	connect(
+		microphone,
+		qOverload<int>(&QComboBox::currentIndexChanged),
+		&dialog,
+		[this, microphone](int)
+		{
+			deck::RecordingConfig recording = m_projects->recording();
+			recording.m_audioDeviceId = microphone->currentData().toString();
+			QString error;
+			if (!m_projects->updateRecording(recording, &error))
+			{
+				QMessageBox::warning(microphone, QStringLiteral("Microphone"), error);
+			}
+		}
 	);
 	layout->addLayout(form);
 	QSettings settings;

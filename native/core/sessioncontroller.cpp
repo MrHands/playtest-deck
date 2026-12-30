@@ -3482,6 +3482,10 @@ namespace deck
 					maybeCommitSavingDraft(*session, *draft);
 				}
 			}
+			if (session->m_status == SessionStatus::Finalizing && !session->isBusy())
+			{
+				maybeFinalize(*session);
+			}
 		}
 	}
 

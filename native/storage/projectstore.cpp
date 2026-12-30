@@ -456,6 +456,42 @@ namespace deck
 		return true;
 	}
 
+	bool ProjectStore::updateRecording(const RecordingConfig& recording, QString* error)
+	{
+		if (recording.m_maxSeconds < 1 || recording.m_maxSeconds > 3600)
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Recording limit must be between 1 and 3600 seconds");
+			}
+			return false;
+		}
+		if (recording.m_audioDeviceId.size() > 4096)
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Microphone device identifier is too long");
+			}
+			return false;
+		}
+		if (m_configPath.isEmpty())
+		{
+			if (error)
+			{
+				*error = QStringLiteral("No configuration path is loaded");
+			}
+			return false;
+		}
+		ProjectStore candidate = *this;
+		candidate.m_recording = recording;
+		if (!candidate.save(error))
+		{
+			return false;
+		}
+		*this = candidate;
+		return true;
+	}
+
 	void ProjectStore::ensureDefaultProject()
 	{
 		if (!m_projects.isEmpty())

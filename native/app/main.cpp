@@ -443,6 +443,7 @@ int main(int argc, char** argv)
 			const deck::RecordingStartRequest& request
 		)
 		{
+			recordingJobId = request.m_jobId;
 			QString error;
 			if (!audioRecorder.start(
 					request.m_destination,
@@ -451,19 +452,38 @@ int main(int argc, char** argv)
 					&error
 				))
 			{
-				controller.completeRecording(request.m_jobId, false, error);
-				return;
+				if (recordingJobId == request.m_jobId)
+				{
+					recordingJobId.clear();
+					controller.completeRecording(
+						request.m_jobId,
+						false,
+						error.isEmpty() ? QStringLiteral("Microphone could not be started") : error
+					);
+				}
 			}
-			recordingJobId = request.m_jobId;
 		}
 	);
 	QObject::connect(
 		&controller,
 		&deck::SessionController::recordingStopRequested,
 		&audioRecorder,
-		[&audioRecorder](const deck::RecordingStopRequest&)
+		[&audioRecorder, &controller, &recordingJobId](const deck::RecordingStopRequest& request)
 		{
-			audioRecorder.stop();
+			if (audioRecorder.isRecording())
+			{
+				audioRecorder.stop();
+				return;
+			}
+			if (recordingJobId == request.m_jobId)
+			{
+				recordingJobId.clear();
+				controller.completeRecording(
+					request.m_jobId,
+					false,
+					QStringLiteral("Microphone is not recording; recording was not completed")
+				);
+			}
 		}
 	);
 	QObject::connect(

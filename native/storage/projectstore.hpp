@@ -84,6 +84,7 @@ namespace deck
 		);
 		bool removeProject(const QString& id, QString* error = nullptr);
 		bool updateWhisper(const WhisperConfig& whisper, QString* error = nullptr);
+		bool updateRecording(const RecordingConfig& recording, QString* error = nullptr);
 		QStringList retiredProjectIds() const;
 		QSet<QString> ownedProjectIds() const;
 

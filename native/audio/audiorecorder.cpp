@@ -223,19 +223,27 @@ namespace deck
 		m_source = new QAudioSource(device, format, this);
 		connect(m_source, &QAudioSource::stateChanged, this, &AudioRecorder::onAudioStateChanged);
 		m_io = m_source->start();
-		if (!m_io)
+		if (!m_io || !m_recording)
 		{
-			const QString message = QStringLiteral("Microphone could not be started");
-			m_recording = false;
-			closeAudio();
-			if (m_file)
+			const QString message =
+				m_error.isEmpty() ? QStringLiteral("Microphone could not be started") : m_error;
+			if (m_recording)
 			{
-				m_file->cancelWriting();
-				delete m_file;
-				m_file = nullptr;
+				m_recording = false;
+				closeAudio();
+				if (m_file)
+				{
+					m_file->cancelWriting();
+					delete m_file;
+					m_file = nullptr;
+				}
+				m_destination.clear();
+				if (error)
+				{
+					*error = message;
+				}
 			}
-			m_destination.clear();
-			if (error)
+			else if (error && error->isEmpty())
 			{
 				*error = message;
 			}
@@ -310,8 +318,11 @@ namespace deck
 		m_sampleBuffer.clear();
 		m_writtenBytes = 0;
 		const QString finalError = !error.isEmpty() ? error
-			: success && !available ? QStringLiteral("Recording produced no usable audio")
-									: QString();
+			: success && !available
+			? QStringLiteral(
+				  "Recording produced no usable audio; check the selected microphone in Settings"
+			  )
+			: QString();
 		emit recordingFinished(available, available ? destination : QString(), finalError);
 	}
 
