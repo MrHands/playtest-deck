@@ -75,11 +75,15 @@ jobs:
             if ($LASTEXITCODE -ne 0 -or (($output | Out-String) -notmatch '"ok":\s*true')) {
               throw "Relocated packaged worker runtime probe failed: $($output -join ' ')"
             }
+            Write-Output "Relocated worker runtime passed and speech fixture is present."
             $launcher = Join-Path $package "bin\playtest-deck-launcher.exe"
-            & $launcher obviously-invalid-command *> $null
-            if ($LASTEXITCODE -ne 2) {
-              throw "Launcher parse smoke expected exit 2, got $LASTEXITCODE"
+            # This GUI launcher deliberately returns 2 for invalid input. Keep that
+            # expected status separate from the runner's final $LASTEXITCODE.
+            $process = Start-Process -FilePath $launcher -ArgumentList 'obviously-invalid-command' -WorkingDirectory $unrelated -Wait -PassThru
+            if ($process.ExitCode -ne 2) {
+              throw "Launcher parse smoke expected exit 2, got $($process.ExitCode)"
             }
+            Write-Output "Launcher correctly rejected the invalid command (exit 2)."
           } finally {
             Pop-Location
           }
