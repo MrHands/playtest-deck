@@ -221,9 +221,12 @@ void SessionTest::startEndRejectionsAndSessionNumbering()
 	QCOMPARE(
 		started.m_payload.value(QStringLiteral("status")).toString(), QStringLiteral("active")
 	);
-	QVERIFY(QFileInfo::exists(fixture.m_store.directoryFor(
-		QStringLiteral("demo"), QStringLiteral("2026-12-28-001") + QStringLiteral("/session.json")
-	)));
+	QVERIFY(
+		QFileInfo::exists(fixture.m_store.directoryFor(
+			QStringLiteral("demo"),
+			QStringLiteral("2026-12-28-001") + QStringLiteral("/session.json")
+		))
+	);
 	const auto* session = fixture.m_controller->activeSession();
 	QVERIFY(session);
 	QCOMPARE(session->m_schema, 3);
@@ -294,7 +297,8 @@ void SessionTest::reverseCaptureCompletionsPreserveOwnershipAndOrder()
 	QVERIFY(one.m_screenshots[0].m_id != two.m_screenshots[0].m_id);
 	QCOMPARE(one.m_screenshots[0].m_width, 5);
 	QCOMPARE(two.m_screenshots[0].m_width, 8);
-	const QImage firstSaved(fixture.m_store.absoluteMediaPath(*session, one.m_screenshots[0].m_path)
+	const QImage firstSaved(
+		fixture.m_store.absoluteMediaPath(*session, one.m_screenshots[0].m_path)
 	);
 	const QImage secondSaved(
 		fixture.m_store.absoluteMediaPath(*session, two.m_screenshots[0].m_path)
@@ -320,9 +324,18 @@ void SessionTest::lateCaptureAfterNewSessionStaysWithOriginalOwner()
 	QVERIFY(secondStart.m_accepted);
 	const QString secondKey = fixture.activeKey();
 	QVERIFY(secondKey != firstKey);
+	const auto secondCapture = fixture.m_controller->execute(fixture.capture());
+	QVERIFY(secondCapture.m_accepted);
+	const QString secondJobId = secondCapture.m_payload.value(QStringLiteral("jobId")).toString();
 
 	QImage image(6, 6, QImage::Format_RGB32);
 	image.fill(Qt::green);
+	fixture.m_controller->completeCapture(secondJobId, image, QString());
+	QVERIFY(fixture.m_store.waitForWrites());
+	QCOMPARE(
+		fixture.m_store.session(firstKey)->m_observations[0].m_screenshots[0].m_status,
+		QStringLiteral("pending")
+	);
 	fixture.m_controller->completeCapture(jobId, image, QString());
 	QVERIFY(fixture.m_store.waitForWrites());
 
@@ -333,10 +346,144 @@ void SessionTest::lateCaptureAfterNewSessionStaysWithOriginalOwner()
 	const auto* newSession = fixture.m_store.session(secondKey);
 	QVERIFY(newSession);
 	QCOMPARE(newSession->m_status, deck::SessionStatus::Active);
-	QCOMPARE(newSession->m_observations.size(), 0);
-	QVERIFY(QFileInfo::exists(fixture.m_store.absoluteMediaPath(
-		*oldSession, oldSession->m_observations[0].m_screenshots[0].m_path
-	)));
+	QCOMPARE(newSession->m_observations.size(), 1);
+	QCOMPARE(newSession->m_observations[0].m_screenshots[0].m_status, QStringLiteral("saved"));
+	QVERIFY(
+		QFileInfo::exists(fixture.m_store.absoluteMediaPath(
+			*oldSession, oldSession->m_observations[0].m_screenshots[0].m_path
+		))
+	);
+}
+
+void SessionTest::successiveSessionsSettleOwnMediaJobs()
+{
+	Fixture fixture;
+	QMap<QString, QJsonObject> completedSessions;
+	for (int index = 0; index < 3; ++index)
+	{
+		const QString project = index < 2 ? QStringLiteral("demo") : QStringLiteral("other");
+		QVERIFY(fixture.m_controller->execute(fixture.start(project)).m_accepted);
+		const QString key = fixture.activeKey();
+		QVERIFY(fixture.m_controller
+					->execute(fixture.toggle(deck::ObservationKind::Observation, project))
+					.m_accepted);
+		const QString recordingJob = fixture.m_activeRecordingJob;
+		const auto capture = fixture.m_controller->execute(
+			fixture.capture(deck::ObservationKind::Screenshot, project)
+		);
+		QVERIFY(capture.m_accepted);
+		QVERIFY(fixture.m_controller
+					->execute(fixture.toggle(deck::ObservationKind::Observation, project))
+					.m_accepted);
+		fixture.m_controller->completeRecording(recordingJob, true, QString());
+		QCOMPARE(fixture.m_transcriptions.size(), index + 1);
+		const QString transcriptionJob = fixture.m_transcriptions.lastKey();
+		QVERIFY(fixture.m_controller->execute(fixture.end(project)).m_accepted);
+
+		QImage image(3, 3, QImage::Format_RGB32);
+		image.fill(Qt::cyan);
+		fixture.m_controller->completeCapture(
+			capture.m_payload.value(QStringLiteral("jobId")).toString(), image, QString()
+		);
+		QVERIFY(fixture.m_store.waitForWrites());
+		deck::TranscriptResult result;
+		result.m_text = QStringLiteral("Session %1 speech").arg(index);
+		result.m_language = QStringLiteral("en");
+		fixture.m_controller->completeTranscription(transcriptionJob, result, QString());
+		const auto* session = fixture.m_store.session(key);
+		QVERIFY(session);
+		QCOMPARE(session->m_status, deck::SessionStatus::Complete);
+		QCOMPARE(session->m_observations[0].m_recordingStatus, QStringLiteral("saved"));
+		QCOMPARE(session->m_observations[0].m_transcript, result.m_text);
+		QCOMPARE(session->m_observations[0].m_screenshots[0].m_status, QStringLiteral("saved"));
+		for (auto it = completedSessions.constBegin(); it != completedSessions.constEnd(); ++it)
+		{
+			QCOMPARE(fixture.m_store.session(it.key())->toJson(), it.value());
+		}
+		completedSessions.insert(key, session->toJson());
+	}
+}
+
+void SessionTest::recoveredTranscriptionsWithLegacyJobIdsStayWithOwner()
+{
+	Fixture fixture;
+	for (int index = 1; index <= 3; ++index)
+	{
+		deck::SessionState session;
+		session.m_project = QStringLiteral("demo");
+		session.m_id = QStringLiteral("2026-12-27-%1").arg(index, 3, 10, QLatin1Char('0'));
+		session.m_startedAt = QStringLiteral("2026-12-27T00:00:00.000Z");
+		session.m_nextObservationNumber = 2;
+		session.m_status =
+			index == 1 ? deck::SessionStatus::Complete : deck::SessionStatus::Finalizing;
+		deck::Observation observation;
+		observation.m_id = QStringLiteral("001");
+		observation.m_audioPath = QStringLiteral("audio/001.wav");
+		observation.m_recordingStatus = QStringLiteral("saved");
+		observation.m_transcriptStatus =
+			index == 1 ? QStringLiteral("saved") : QStringLiteral("queued");
+		observation.m_transcript = index == 1 ? QStringLiteral("Earlier speech") : QString();
+		session.m_observations.append(observation);
+		deck::PendingJob job;
+		job.m_id = QStringLiteral("job-0002");
+		job.m_kind = deck::JobKind::Transcription;
+		job.m_status = index == 1 ? QStringLiteral("done") : QStringLiteral("pending");
+		job.m_observationId = observation.m_id;
+		job.m_audioPath = observation.m_audioPath;
+		session.m_pendingJobs.append(job);
+		if (index > 1)
+		{
+			deck::BugDraft draft;
+			draft.m_id = QStringLiteral("draft-001");
+			deck::TakeRecord take;
+			take.m_id = QStringLiteral("job-0003");
+			take.m_fieldId = QStringLiteral("comments");
+			take.m_status = QStringLiteral("queued");
+			take.m_audioPath = QStringLiteral("audio/draft-001-take-001.wav");
+			draft.m_takes.append(take);
+			session.m_drafts.append(draft);
+			job.m_id = QStringLiteral("job-0004");
+			job.m_kind = deck::JobKind::DraftTranscription;
+			job.m_observationId.clear();
+			job.m_draftId = draft.m_id;
+			job.m_takeId = take.m_id;
+			job.m_audioPath = take.m_audioPath;
+			session.m_pendingJobs.append(job);
+		}
+		QString error;
+		QVERIFY2(fixture.m_store.saveState(session, &error), qPrintable(error));
+	}
+	QString error;
+	QVERIFY2(
+		fixture.m_store.recover(QStringLiteral("2026-12-28T00:00:00.000Z"), &error),
+		qPrintable(error)
+	);
+	const QString earlierKey = QStringLiteral("demo/2026-12-27-001");
+	const QJsonObject earlier = fixture.m_store.session(earlierKey)->toJson();
+	fixture.m_controller->resumePendingWork();
+	QCOMPARE(fixture.m_transcriptions.size(), 4);
+	const auto requests = fixture.m_transcriptions;
+	for (auto it = requests.constEnd(); it != requests.constBegin();)
+	{
+		--it;
+		deck::TranscriptResult result;
+		result.m_text = it.value().m_sessionKey;
+		fixture.m_controller->completeTranscription(it.key(), result, QString());
+	}
+	for (int index = 2; index <= 3; ++index)
+	{
+		const QString key =
+			QStringLiteral("demo/2026-12-27-%1").arg(index, 3, 10, QLatin1Char('0'));
+		const auto* session = fixture.m_store.session(key);
+		QVERIFY(session);
+		QCOMPARE(session->m_status, deck::SessionStatus::Complete);
+		QCOMPARE(session->m_observations[0].m_transcript, key);
+		QCOMPARE(session->m_observations.size(), 2);
+		QCOMPARE(session->m_observations[1].m_takes[0].m_transcript, key);
+		QCOMPARE(session->job(QStringLiteral("job-0002"))->m_status, QStringLiteral("done"));
+		QCOMPARE(session->job(QStringLiteral("job-0004"))->m_status, QStringLiteral("done"));
+	}
+	QCOMPARE(fixture.m_store.session(earlierKey)->toJson(), earlier);
 }
 
 void SessionTest::attachmentWindowExcludesStoppingQueuedAndTranscribing()

@@ -9,6 +9,8 @@ private slots:
 	void startEndRejectionsAndSessionNumbering();
 	void reverseCaptureCompletionsPreserveOwnershipAndOrder();
 	void lateCaptureAfterNewSessionStaysWithOriginalOwner();
+	void successiveSessionsSettleOwnMediaJobs();
+	void recoveredTranscriptionsWithLegacyJobIdsStayWithOwner();
 	void attachmentWindowExcludesStoppingQueuedAndTranscribing();
 	void finalizationWaitsForCaptureAndTranscriptionSettlement();
 	void recordingFailureAndRetryKeepEvidence();

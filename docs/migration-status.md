@@ -699,3 +699,35 @@ milestone 4. Scope and the 12-test parity mapping are recorded before removal in
 - Linux host verification remains deferred to
   [the Linux release checks plan](../plans/linux-release-checks-plan.md); accepted Linux gaps KI-3,
   KI-4, KI-5 and KI-11 remain open until observed evidence updates them.
+
+## Cross-Session Job Routing Fix (2026-12-30)
+
+Investigated a report from installed version 0.2.0 showing a session stuck in `finalizing`, with
+`Transcription: waiting` and pending screenshots despite a successful offline speech probe.
+
+- Confirmed the installed manifest reports 0.2.0 and private runtime `1-python3.12.7`. The installed
+  worker also transcribed the repository's bundled speech fixture through normal NDJSON inference,
+  returning the expected quick-brown-fox phrase, English and one segment, with exit code 0. This
+  check did not use a microphone or open user sessions.
+- Root cause: jobs restarted at `job-0001` in each session, but completion lookup searched all
+  sessions by that local ID. An earlier session's matching job could consume or discard a later
+  session's completion. The same collision affected the transcription queue's job deduplication.
+- New jobs include their project/session key. Completion lookup resolves only that owner, including
+  Git, capture, recording, image editing and transcription callbacks. Resumed schema 3 transcription
+  requests add the owner to their routing token while keeping existing stored job IDs, segment/take
+  references and media paths unchanged.
+- Regression evidence: before the fix, the expanded overlapping-capture test updated the wrong
+  session, the successive-session test queued only one transcription instead of two, and the old-ID
+  recovery test exposed only two unique requests instead of four. After the fix, all three tests
+  passed. Coverage includes repeated sessions, different projects, reverse capture completions and
+  recovered ordinary/bug-take transcription with colliding stored IDs. Earlier completed session
+  state remains unchanged in the synthetic tests.
+- Windows Qt 6.8.3/MSVC configure and `cmake --build --preset dev --parallel 1` passed;
+  `ctest --preset dev --output-on-failure` passed 13/13; clang-format 21.1.2 checks passed on changed
+  native files. The existing optional Vulkan-header configure warning remains non-fatal.
+- Bumped the patch version to 0.2.1 and built `solution/PlaytestDeck-0.2.1-x64.msi` through
+  `installer-windows` in the matching MSVC environment (133,693,944 bytes). An initial packaging run
+  without that environment warned about missing VC/DXC deployment; its artifact was replaced by the
+  successful environment-matched build. No installation, startup change or real-session recovery
+  was performed. Existing interrupted recordings are not claimed repaired by these tests, and no
+  physical capture/audio or accepted known-issue qualification row was advanced.

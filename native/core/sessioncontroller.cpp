@@ -81,28 +81,37 @@ namespace deck
 			return stem;
 		}
 
+		QString scopedJobId(const SessionState& session, const QString& jobId)
+		{
+			return jobId.contains(QLatin1Char('/')) ? jobId
+													: session.key() + QLatin1Char('/') + jobId;
+		}
+
 		SessionState* findSessionContainingJob(
 			SessionStore* store, const QString& jobId, PendingJob** jobOut = nullptr
 		)
 		{
-			const auto& sessions = store->sessions();
-			for (auto it = sessions.constBegin(); it != sessions.constEnd(); ++it)
+			const qsizetype separator = jobId.lastIndexOf(QLatin1Char('/'));
+			if (separator < 0)
 			{
-				SessionState* session = store->session(it.key());
-				if (!session)
-				{
-					continue;
-				}
-				if (auto* job = session->job(jobId))
-				{
-					if (jobOut)
-					{
-						*jobOut = job;
-					}
-					return session;
-				}
+				return nullptr;
 			}
-			return nullptr;
+			SessionState* session = store->session(jobId.left(separator));
+			if (!session)
+			{
+				return nullptr;
+			}
+			PendingJob* job = session->job(jobId);
+			if (!job)
+			{
+				// Recovered schema 3 sessions retain their original session-local job IDs.
+				job = session->job(jobId.mid(separator + 1));
+			}
+			if (jobOut)
+			{
+				*jobOut = job;
+			}
+			return job ? session : nullptr;
 		}
 	} // namespace
 
@@ -178,7 +187,10 @@ namespace deck
 
 	QString SessionController::nextJobId(SessionState& session)
 	{
-		return QStringLiteral("job-%1").arg(session.m_nextJobNumber++, 4, 10, QLatin1Char('0'));
+		return scopedJobId(
+			session,
+			QStringLiteral("job-%1").arg(session.m_nextJobNumber++, 4, 10, QLatin1Char('0'))
+		);
 	}
 
 	qint64 SessionController::nextSequence(SessionState& session)
@@ -3415,7 +3427,7 @@ namespace deck
 					changed = true;
 				}
 				TranscriptionRequest request;
-				request.m_jobId = pendingJob->m_id;
+				request.m_jobId = scopedJobId(*session, pendingJob->m_id);
 				request.m_sessionKey = session->key();
 				request.m_observationId = observation.m_id;
 				request.m_audioPath = m_store->absoluteMediaPath(*session, pendingJob->m_audioPath);
@@ -3457,7 +3469,7 @@ namespace deck
 						changed = true;
 					}
 					TranscriptionRequest request;
-					request.m_jobId = pendingTake->m_id;
+					request.m_jobId = scopedJobId(*session, pendingTake->m_id);
 					request.m_sessionKey = session->key();
 					request.m_draftId = draft.m_id;
 					request.m_takeId = take.m_id;
@@ -3613,7 +3625,8 @@ namespace deck
 		{
 			emit errorOccurred(QStringLiteral("Pending writes did not finish before shutdown"));
 			notify(
-				QStringLiteral("Pending writes did not finish; keep the app open and retry shutdown"
+				QStringLiteral(
+					"Pending writes did not finish; keep the app open and retry shutdown"
 				),
 				QStringLiteral("error")
 			);
