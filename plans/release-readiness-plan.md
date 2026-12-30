@@ -9,7 +9,9 @@ Commands and observations are in `docs/qualification-checklist.md` under **Relea
 evidence**. Changes remain uncommitted in the working tree as required by this plan's working rules.
 
 Linux host checks moved to [the Linux release checks plan](linux-release-checks-plan.md); this plan
-retains the Windows/host release-candidate handoff. The release decision and accepted gaps stay in
+retains the Windows/host release-candidate handoff. The Linux build, AppDir and Flatpak runtime
+checks are recorded; the AppImage decision, clean-account dependency check, live tray/audio/portal
+and startup/sign-in checks remain in that plan. The release decision and accepted gaps stay in
 force: hold the general release until manual qualification and KI-9 acceptance finish; keep the
 Windows release candidate first; keep Linux testing builds with explicit limitations; production
 Wayland capture stays disabled under G2. Use disposable config/session/model directories, never
@@ -42,9 +44,10 @@ installer on the developer account, publish or commit as part of this plan.
    switching models with pending jobs; first real transcription after closing Settings without
    restart; 1366×768 at 150% scaling; clean-account legacy import/migration and no network activity
    at login/startup/ordinary recording.
-4. Complete the Linux checks and evidence in
-   [the Linux release checks plan](linux-release-checks-plan.md), including AppDir/Flatpak, live
-   startup and accepted Linux gaps.
+4. Complete the remaining Linux checks and evidence in
+   [the Linux release checks plan](linux-release-checks-plan.md): AppImage/linuxdeploy decision,
+   clean-account package dependency check, live tray/audio/portal/PipeWire, startup/sign-in and
+   accepted Linux gaps.
 
 ## Decision gates
 

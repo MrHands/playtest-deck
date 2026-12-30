@@ -50,17 +50,31 @@ Status values:
 ## KI-3: Linux package G3 is unverified
 
 - **Area:** Linux packaging and deployment. **Status:** Open.
-- **Observed evidence:** `cmake --build solution --target package-linux` stages an AppDir with the
-  product, CLI, worker, desktop entry, icon and `AppRun`. A copy in a disposable temporary path with
-  spaces and non-ASCII characters ran `AppRun --tray` offscreen with an isolated temporary
-  home/config/data directory, and the staged CLI returned an accepted `status` response. This used
-  the dev-container Qt installation, not bundled Qt. `linuxdeploy` was unavailable, so no AppImage
-  was produced. `native/deploy/build-flatpak.sh` now builds an `org.kde.Platform//6.8` Flatpak
-  bundle with the Qt 6.8.3 SDK, product, CLI, worker wrapper and bundled Python wheels into ignored
-  `build/`; the bundle installed and smoke-tested in the dev container but was not run on a clean
-  Linux account or used to verify portal/PipeWire/tray/IPC dependencies.
+- **Observed evidence:** On 2026-12-30 the Fedora 41 dev container (GCC 14.3.1, system Qt 6.8.3)
+  configured and built the native tree and passed 13/13 offscreen CTest, including
+  `deploy-linux-scripts`, `no-http-listener` and the audio/session/report/CLI contracts; the Linux
+  package-script checks passed. `cmake --build --preset dev --target package-linux` staged AppDir
+  version 0.2.0 with the product, CLI, `AppRun`, worker, requirements, model manifest, speech
+  fixture, desktop entry, icon and owned marker, and no legacy web/token/Node files. A copy in a
+  disposable path with spaces and non-ASCII characters ran `AppRun --tray` offscreen from isolated
+  home/XDG directories; the staged CLI returned an accepted `status` response, and stopping left no
+  project, worker or recording process. This used the dev-container Qt installation, not bundled Qt;
+  `linuxdeploy` was unavailable, so no AppImage was produced. `native/deploy/build-flatpak.sh` built
+  an 84 MiB `org.kde.Platform//6.8` bundle with flatpak-builder 1.4.4 and the Qt 6.8.3 SDK. It
+  installed into disposable user/state directories and contained the product, CLI, worker wrapper,
+  `worker.py`, `requirements.txt`, model manifest, speech fixture and bundled Python venv. The
+  bundled runtime returned
+  `{"ok": true, "fasterWhisper": "1.2.1", "av": "18.1.1", "python": "3.12.12"}`; a Flatpak `--tray`
+  launch answered an accepted `playtest-deck-cli status`; and an offline probe with the bundled
+  fixture and a temporary manifest-verified small model returned `ok: true` under
+  `--unshare=network`. Repeating the probe with `--nofilesystem=home` failed at the model stage, so
+  home access was required for the temporary model. Model download inside the sandbox failed DNS
+  resolution even with `--share=network`; the model was fetched on the host into the disposable
+  directory and hash-verified before the offline probe. No clean Linux account, real tray,
+  audio/multimedia device or portal/PipeWire dependency was observed.
 - **Impact:** Linux packaging is not claimed supported. The staged AppDir may depend on host Qt and
-  desktop libraries; AppImage packaging and clean-account dependency validation remain unverified.
+  desktop libraries; AppImage packaging, clean-account dependency validation, real tray/audio
+  startup and portal/PipeWire behavior remain unverified.
 - **Verify on a clean Linux account:** install the Flatpak bundle or produce the AppImage with
   `linuxdeploy`, launch on a clean Bazzite/Fedora account, and verify multimedia, portal/PipeWire,
   tray and IPC dependencies before treating a package as supported.

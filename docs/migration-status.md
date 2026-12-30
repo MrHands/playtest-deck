@@ -723,11 +723,52 @@ Investigated a report from installed version 0.2.0 showing a session stuck in `f
   recovered ordinary/bug-take transcription with colliding stored IDs. Earlier completed session
   state remains unchanged in the synthetic tests.
 - Windows Qt 6.8.3/MSVC configure and `cmake --build --preset dev --parallel 1` passed;
-  `ctest --preset dev --output-on-failure` passed 13/13; clang-format 21.1.2 checks passed on changed
-  native files. The existing optional Vulkan-header configure warning remains non-fatal.
+  `ctest --preset dev --output-on-failure` passed 13/13; clang-format 21.1.2 checks passed on
+  changed native files. The existing optional Vulkan-header configure warning remains non-fatal.
 - Bumped the patch version to 0.2.1 and built `solution/PlaytestDeck-0.2.1-x64.msi` through
   `installer-windows` in the matching MSVC environment (133,693,944 bytes). An initial packaging run
   without that environment warned about missing VC/DXC deployment; its artifact was replaced by the
-  successful environment-matched build. No installation, startup change or real-session recovery
-  was performed. Existing interrupted recordings are not claimed repaired by these tests, and no
+  successful environment-matched build. No installation, startup change or real-session recovery was
+  performed. Existing interrupted recordings are not claimed repaired by these tests, and no
   physical capture/audio or accepted known-issue qualification row was advanced.
+
+## Linux Release Checks Execution (2026-12-30)
+
+Executed the runnable parts of
+[the Linux release checks plan](../plans/linux-release-checks-plan.md) in the Fedora 41 dev
+container with GCC 14.3.1 and system Qt 6.8.3 on host kernel `7.3.6-ogc4.1.fc45.x86_64`. Disposable
+home, XDG and model/cache directories were used; no real session was opened and no desktop session
+was available.
+
+- `cmake --preset dev -DCMAKE_PREFIX_PATH=/usr`, `cmake --build --preset dev --parallel 1` and
+  `ctest --preset dev --output-on-failure` passed; CTest reported 13/13, including the deployment
+  script, capture, audio, session, report, project, CLI and `no-http-listener` checks.
+- `bash native/deploy/test-package-linux.sh` passed every Linux package-script check. The native
+  tree contains no active Node/web implementation or token/HTTP setup; remaining `package.json` and
+  token strings are only negative checks in test scripts and CMake.
+- `cmake --build --preset dev --target package-linux` staged version 0.2.0. The AppDir contained the
+  product, CLI, `AppRun`, worker, requirements, model manifest, speech fixture, desktop entry, icon
+  and owned marker and no legacy web/token/Node files. A copy in a temporary path with spaces and
+  non-ASCII characters ran `AppRun --tray` offscreen from disposable home/XDG directories; the
+  staged CLI returned an accepted `status` response over private IPC and stopping left no project,
+  worker or recording process. `linuxdeploy` was absent, so no AppImage was produced.
+- `native/deploy/build-flatpak.sh` built an 84 MiB bundle with flatpak-builder 1.4.4 and Flatpak
+  1.16.1 against the system `org.kde.Platform`/`org.kde.Sdk` 6.8. It installed into disposable
+  user/state directories and contained the product, CLI, worker wrapper, `worker.py`,
+  `requirements.txt`, model manifest, speech fixture, desktop entry/icon and bundled Python venv.
+- Flatpak `playtest-deck-worker --mode runtime` returned
+  `{"ok": true, "fasterWhisper": "1.2.1", "av": "18.1.1", "python": "3.12.12"}`. The Flatpak
+  `--tray` launch and `playtest-deck-cli status` round trip returned an accepted status response.
+- An offline Flatpak probe with the bundled `transcription-check.wav`, CPU/int8/four threads/auto
+  language and a temporary small-model directory (all four files matching the manifest SHA-256
+  values) returned
+  `{"ok": true, "text": "The quick brown fox jumps over the lazy dog.", "language": "en"}` under
+  `--unshare=network`. A repeat with `--nofilesystem=home` failed at the model stage, confirming
+  home access was required for the temporary model. Model download inside the sandbox failed DNS
+  resolution even with `--share=network`; the model was fetched on the host into the disposable
+  directory and hash-verified before the offline probe.
+- No real graphical session, clean Linux account, tray, audio/multimedia device, portal/PipeWire,
+  startup/sign-in or Linux final acceptance was observed. KI-3 is narrowed but remains open for
+  AppImage/clean-account and desktop dependency checks; KI-4, KI-5, KI-6 and KI-11 are unchanged and
+  production Wayland capture remains disabled under G2. Remaining work is recorded in the Linux
+  release checks plan.
