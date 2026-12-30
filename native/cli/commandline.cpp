@@ -20,6 +20,7 @@ namespace deck
 				QStringLiteral("status"),
 				QStringLiteral("report"),
 				QStringLiteral("retry"),
+				QStringLiteral("retry-save"),
 				QStringLiteral("stop-dictation"),
 				QStringLiteral("save-bug-draft"),
 				QStringLiteral("save-bug"),
@@ -50,6 +51,7 @@ namespace deck
 			"  end                    (alias: end-test)\n"
 			"  report\n"
 			"  retry PROJECT SESSION ENTRY\n"
+			"  retry-save\n"
 		);
 	}
 

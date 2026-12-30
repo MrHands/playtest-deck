@@ -21,9 +21,15 @@ if(WIN32)
                 "${CMAKE_SOURCE_DIR}"
                 -Destination
                 "${CMAKE_BINARY_DIR}/package/windows"
+                -Version
+                "${PROJECT_VERSION}"
             COMMENT "Staging the portable/per-user Windows package"
             VERBATIM
         )
+        add_dependencies(package-windows playtest-deck playtest-deck-cli)
+        if(TARGET playtest-deck-launcher)
+            add_dependencies(package-windows playtest-deck-launcher)
+        endif()
         if(TARGET package-windows)
             add_custom_target(
                 installer-windows
@@ -42,6 +48,8 @@ if(WIN32)
                     "${CMAKE_BINARY_DIR}/package/windows"
                     -DestinationDir
                     "${CMAKE_BINARY_DIR}"
+                    -Version
+                    "${PROJECT_VERSION}"
                     -SkipPackage
                 COMMENT "Building the per-user Windows MSI installer"
                 VERBATIM
@@ -60,8 +68,10 @@ else()
                 "${CMAKE_BINARY_DIR}/native"
                 "${CMAKE_SOURCE_DIR}"
                 "${CMAKE_BINARY_DIR}/package/linux/PlaytestDeck.AppDir"
+                "${PROJECT_VERSION}"
             COMMENT "Staging the Linux AppDir bundle (clean-account G3 check remains pending)"
             VERBATIM
         )
+        add_dependencies(package-linux playtest-deck playtest-deck-cli)
     endif()
 endif()

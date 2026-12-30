@@ -8,6 +8,7 @@
 #include <QTimer>
 #include <QUuid>
 
+#include "speechruntime.hpp"
 #include "workeradapter.hpp"
 
 namespace deck
@@ -47,24 +48,57 @@ namespace deck
 		const QString& applicationDirectory, const QString& workingDirectory
 	)
 	{
-		const QString configured = qEnvironmentVariable("PLAYTEST_WORKER");
-		if (!configured.isEmpty())
+		SpeechRuntimeOptions options;
+		options.m_applicationDirectory = applicationDirectory;
+		options.m_workingDirectory = workingDirectory;
+		const SpeechRuntime runtime = SpeechRuntimeResolver::resolve(options);
+		if (!runtime.m_script.isEmpty())
 		{
-			return configured;
+			return runtime.m_script;
 		}
-		const QStringList candidates{
-			QDir(workingDirectory).filePath(QStringLiteral("playtest/worker.py")),
-			QDir(applicationDirectory).filePath(QStringLiteral("playtest/worker.py")),
-			QDir(applicationDirectory).filePath(QStringLiteral("../share/playtest-deck/worker.py"))
-		};
-		for (const QString& candidate : candidates)
+		return QString();
+	}
+
+	QStringList WorkerAdapter::workerArguments(
+		const WorkerOptions& options,
+		const QString& mode,
+		const QString& fixturePath,
+		const QString& expectedText
+	)
+	{
+		QStringList arguments;
+		arguments << QStringLiteral("-u") << options.m_scriptPath;
+		if (!mode.isEmpty())
 		{
-			if (QFileInfo::exists(candidate))
-			{
-				return QFileInfo(candidate).absoluteFilePath();
-			}
+			arguments << QStringLiteral("--mode") << mode;
 		}
-		return QFileInfo(candidates.first()).absoluteFilePath();
+		arguments << QStringLiteral("--model") << options.m_model << QStringLiteral("--device")
+				  << options.m_device << QStringLiteral("--compute-type") << options.m_computeType
+				  << QStringLiteral("--cpu-threads") << QString::number(options.m_cpuThreads)
+				  << QStringLiteral("--language") << options.m_language;
+		if (!fixturePath.isEmpty())
+		{
+			arguments << QStringLiteral("--fixture") << fixturePath;
+		}
+		if (!expectedText.isEmpty())
+		{
+			arguments << QStringLiteral("--expected") << expectedText;
+		}
+		return arguments;
+	}
+
+	QStringList WorkerAdapter::runtimeArguments(
+		const WorkerOptions& options, const QString& mode, const QString& fixturePath
+	)
+	{
+		QStringList arguments;
+		arguments << QStringLiteral("-u") << options.m_scriptPath << QStringLiteral("--mode")
+				  << mode;
+		if (!fixturePath.isEmpty())
+		{
+			arguments << QStringLiteral("--fixture") << fixturePath;
+		}
+		return arguments;
 	}
 
 	void WorkerAdapter::setOptions(const WorkerOptions& options)
@@ -89,20 +123,7 @@ namespace deck
 
 	QStringList WorkerAdapter::arguments() const
 	{
-		return {
-			QStringLiteral("-u"),
-			m_options.m_scriptPath,
-			QStringLiteral("--model"),
-			m_options.m_model,
-			QStringLiteral("--device"),
-			m_options.m_device,
-			QStringLiteral("--compute-type"),
-			m_options.m_computeType,
-			QStringLiteral("--cpu-threads"),
-			QString::number(m_options.m_cpuThreads),
-			QStringLiteral("--language"),
-			m_options.m_language
-		};
+		return workerArguments(m_options);
 	}
 
 	void WorkerAdapter::ensureProcess()
@@ -218,12 +239,16 @@ namespace deck
 			}
 			return;
 		}
-		if (m_options.m_python.isEmpty() || m_options.m_scriptPath.isEmpty())
+		if (m_options.m_python.isEmpty() || m_options.m_scriptPath.isEmpty() ||
+			m_options.m_model.isEmpty())
 		{
 			if (callback)
 			{
 				callback(
-					TranscriptResult{}, QStringLiteral("Transcription worker is not configured")
+					TranscriptResult{},
+					m_options.m_model.isEmpty()
+						? QStringLiteral("No local transcription model is available")
+						: QStringLiteral("Transcription worker is not configured")
 				);
 			}
 			return;

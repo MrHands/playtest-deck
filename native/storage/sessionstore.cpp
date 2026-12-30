@@ -465,9 +465,14 @@ namespace deck
 			}
 		);
 		m_watchers.append(watcher);
+		const auto hook = m_asyncWriteHook;
 		watcher->setFuture(QtConcurrent::run(
-			[absolutePath, image]
+			[absolutePath, image, hook]
 			{
+				if (hook)
+				{
+					hook();
+				}
 				QDir().mkpath(QFileInfo(absolutePath).absolutePath());
 				QSaveFile file(absolutePath);
 				if (!file.open(QIODevice::WriteOnly))
@@ -516,9 +521,14 @@ namespace deck
 			}
 		);
 		m_watchers.append(watcher);
+		const auto hook = m_asyncWriteHook;
 		watcher->setFuture(QtConcurrent::run(
-			[absolutePath, bytes]
+			[absolutePath, bytes, hook]
 			{
+				if (hook)
+				{
+					hook();
+				}
 				QString error;
 				if (!saveBytesAtomically(absolutePath, bytes, &error))
 				{
@@ -552,6 +562,11 @@ namespace deck
 	void SessionStore::setAtomicWriter(AtomicWriter writer)
 	{
 		m_writer = std::move(writer);
+	}
+
+	void SessionStore::setAsyncWriteHook(std::function<void()> hook)
+	{
+		m_asyncWriteHook = std::move(hook);
 	}
 
 	const QMap<QString, SessionState>& SessionStore::sessions() const

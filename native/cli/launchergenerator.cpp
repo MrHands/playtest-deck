@@ -1,6 +1,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QSaveFile>
 
 #include "../storage/projectstore.hpp"
@@ -229,6 +233,70 @@ namespace deck
 			if (error)
 			{
 				*error = file.errorString();
+			}
+			return false;
+		}
+		const QString manifestPath =
+			QDir(outputDirectory).absoluteFilePath(QStringLiteral(".playtest-deck-launchers.json"));
+		QStringList desiredKeys;
+		for (const auto& button : list)
+		{
+			desiredKeys.append(button.m_key);
+		}
+		QStringList previousKeys;
+		{
+			QFile existingManifest(manifestPath);
+			if (existingManifest.open(QIODevice::ReadOnly))
+			{
+				const QJsonDocument document = QJsonDocument::fromJson(existingManifest.readAll());
+				const QJsonObject object = document.object();
+				if (object.value(QLatin1String("format")).toString() ==
+					QStringLiteral("playtest-deck-launchers"))
+				{
+					for (const QJsonValue& value : object.value(QLatin1String("keys")).toArray())
+					{
+						if (value.isString())
+						{
+							previousKeys.append(value.toString());
+						}
+					}
+				}
+			}
+		}
+		static const QRegularExpression safeKey(QStringLiteral("^[A-Za-z0-9._-]+$"));
+		for (const QString& staleKey : previousKeys)
+		{
+			if (desiredKeys.contains(staleKey) || !safeKey.match(staleKey).hasMatch() ||
+				staleKey.contains(QStringLiteral("..")))
+			{
+				continue;
+			}
+			for (const QString& suffix :
+				 {QStringLiteral(".sh"), QStringLiteral(".svg"), QStringLiteral(".png")})
+			{
+				const QString stalePath = QDir(outputDirectory).absoluteFilePath(staleKey + suffix);
+				if (QFileInfo::exists(stalePath))
+				{
+					QFile::remove(stalePath);
+				}
+			}
+		}
+		QJsonObject manifest;
+		manifest.insert(QStringLiteral("format"), QStringLiteral("playtest-deck-launchers"));
+		QJsonArray keys;
+		for (const QString& key : desiredKeys)
+		{
+			keys.append(key);
+		}
+		manifest.insert(QStringLiteral("keys"), keys);
+		QSaveFile manifestFile(manifestPath);
+		const QByteArray manifestBytes = QJsonDocument(manifest).toJson(QJsonDocument::Indented);
+		if (!manifestFile.open(QIODevice::WriteOnly) ||
+			manifestFile.write(manifestBytes) != manifestBytes.size() || !manifestFile.commit())
+		{
+			if (error)
+			{
+				*error = manifestFile.errorString();
 			}
 			return false;
 		}

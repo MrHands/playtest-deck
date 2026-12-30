@@ -182,7 +182,56 @@ if(MSVC)
 endif()
 add_test(NAME report-core COMMAND report-tests)
 
+qt_add_executable(project-tests)
+target_sources(
+    project-tests
+    PRIVATE
+    projecttest.hpp
+    projecttest.cpp
+)
+target_include_directories(project-tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(project-tests PRIVATE deck-ui deck-core Qt6::Test)
+target_compile_definitions(project-tests PRIVATE DECK_FAKEWORKER_PATH="${CMAKE_SOURCE_DIR}/native/testsupport/fakeworker.py")
+set_target_properties(
+    project-tests
+    PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
+)
+if(MSVC)
+    target_compile_options(project-tests PRIVATE /W4 /permissive- /bigobj)
+endif()
+add_test(NAME project-ui COMMAND project-tests)
+set_tests_properties(project-ui PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 if(TARGET playtest-deck-probe)
     add_test(NAME probe-synthetic COMMAND playtest-deck-probe --smoke-test)
     set_tests_properties(probe-synthetic PROPERTIES TIMEOUT 20)
+endif()
+
+if(WIN32)
+    find_program(DECK_TEST_POWERSHELL NAMES pwsh powershell)
+    if(DECK_TEST_POWERSHELL)
+        add_test(
+            NAME deploy-windows-scripts
+            COMMAND
+                "${DECK_TEST_POWERSHELL}"
+                -NoProfile
+                -ExecutionPolicy
+                Bypass
+                -File
+                "${CMAKE_SOURCE_DIR}/native/deploy/test-package-windows.ps1"
+        )
+        set_tests_properties(deploy-windows-scripts PROPERTIES TIMEOUT 120)
+    endif()
+endif()
+if(UNIX)
+    find_program(DECK_TEST_BASH NAMES bash)
+    if(DECK_TEST_BASH)
+        add_test(
+            NAME deploy-linux-scripts
+            COMMAND
+                "${DECK_TEST_BASH}"
+                "${CMAKE_SOURCE_DIR}/native/deploy/test-package-linux.sh"
+        )
+        set_tests_properties(deploy-linux-scripts PROPERTIES TIMEOUT 120)
+    endif()
 endif()

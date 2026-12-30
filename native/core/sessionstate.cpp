@@ -149,6 +149,10 @@ namespace deck
 		object.insert(QStringLiteral("project"), m_project);
 		object.insert(QStringLiteral("id"), m_id);
 		object.insert(QStringLiteral("label"), m_label);
+		if (m_hasProjectPrompt)
+		{
+			object.insert(QStringLiteral("projectPrompt"), m_projectPrompt);
+		}
 		object.insert(QStringLiteral("startedAt"), m_startedAt);
 		if (!m_endedAt.isEmpty())
 		{
@@ -201,6 +205,11 @@ namespace deck
 		state.m_project = object.value(QLatin1String("project")).toString();
 		state.m_id = object.value(QLatin1String("id")).toString();
 		state.m_label = object.value(QLatin1String("label")).toString();
+		if (object.value(QLatin1String("projectPrompt")).isString())
+		{
+			state.m_projectPrompt = object.value(QLatin1String("projectPrompt")).toString();
+			state.m_hasProjectPrompt = true;
+		}
 		state.m_startedAt = object.value(QLatin1String("startedAt")).toString();
 		state.m_endedAt = object.value(QLatin1String("endedAt")).toString();
 		state.m_completedAt = object.value(QLatin1String("completedAt")).toString();

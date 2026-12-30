@@ -107,6 +107,8 @@ modules:
       - install -Dm755 _build/native/playtest-deck-cli /app/bin/playtest-deck-cli
       - install -Dm644 playtest/worker.py /app/share/playtest-deck/worker.py
       - install -Dm644 playtest/requirements.txt /app/share/playtest-deck/requirements.txt
+      - install -Dm644 native/deploy/model-manifest.json /app/share/playtest-deck/model-manifest.json
+      - install -Dm644 native/testsupport/fixtures/speech/transcription-check.wav /app/share/playtest-deck/fixtures/speech/transcription-check.wav
       - install -Dm644 native/deploy/flatpak/io.github.MrHands.PlaytestDeck.desktop /app/share/applications/io.github.MrHands.PlaytestDeck.desktop
       - install -Dm644 native/deploy/playtest-deck.svg /app/share/icons/hicolor/scalable/apps/io.github.MrHands.PlaytestDeck.svg
       - python3 -m venv /app/lib/playtest-deck/venv

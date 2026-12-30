@@ -48,6 +48,7 @@ namespace deck
 		bool waitForWrites(int timeoutMs = 15000);
 
 		void setAtomicWriter(AtomicWriter writer);
+		void setAsyncWriteHook(std::function<void()> hook);
 
 		const QMap<QString, SessionState>& sessions() const;
 		SessionState* session(const QString& key);
@@ -79,6 +80,7 @@ namespace deck
 		QString m_activeKey;
 		QString m_latestKey;
 		AtomicWriter m_writer;
+		std::function<void()> m_asyncWriteHook;
 		QList<QFutureWatcherBase*> m_watchers;
 	};
 } // namespace deck

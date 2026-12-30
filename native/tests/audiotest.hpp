@@ -10,5 +10,8 @@ private slots:
 	void workerAdapterRoundTripsOfflineMalformedAndCrashRecovery();
 	void workerAdapterReportsMissingExecutable();
 	void workerScriptPathResolvesWorkingBundledAndFallbackLocations();
+	void speechRuntimeResolutionIgnoresDecoyWorkingDirectories();
+	void speechModelManagerInstallsVerifiesImportsAndRejectsDamagedFiles();
+	void speechSetupControllerStatesAndProbe();
 	void transcriptionQueueSerializesOrdersAndRetries();
 };

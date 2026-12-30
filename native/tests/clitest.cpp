@@ -465,11 +465,26 @@ void CliTest::launcherGeneratorIncludesEveryConfiguredProject()
 	QFile tsv(directory.filePath(QStringLiteral("buttons.tsv")));
 	QVERIFY(tsv.open(QIODevice::ReadOnly));
 	const QString tsvContent = QString::fromUtf8(tsv.readAll());
+	tsv.close();
 	QVERIFY(tsvContent.contains(QStringLiteral("start-demo\t")));
 	QVERIFY(tsvContent.contains(QStringLiteral("start-second\t")));
 	QVERIFY(tsvContent.contains(QStringLiteral("\t'start' 'demo'\t")));
 	QVERIFY(tsvContent.contains(QStringLiteral("\t'start' 'second'\t")));
 	QCOMPARE(tsvContent.split(QLatin1Char('\n'), Qt::SkipEmptyParts).size(), 10);
+	{
+		QFile foreign(directory.filePath(QStringLiteral("start-old.sh")));
+		QVERIFY(foreign.open(QIODevice::WriteOnly));
+		foreign.write("foreign");
+	}
+	QVERIFY2(
+		deck::LauncherGenerator::generate(output, cli, QStringLiteral("demo"), &error),
+		qPrintable(error)
+	);
+	QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("start-second.sh"))));
+	QVERIFY(!QFileInfo::exists(directory.filePath(QStringLiteral("start-second.svg"))));
+	QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("start-demo.sh"))));
+	QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral("start-old.sh"))));
+	QVERIFY(QFileInfo::exists(directory.filePath(QStringLiteral(".playtest-deck-launchers.json"))));
 	QVERIFY(!deck::LauncherGenerator::generate(
 		output, cli, QStringList{QStringLiteral("demo"), QStringLiteral("../bad")}, &error
 	));

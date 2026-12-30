@@ -1,3 +1,8 @@
+file(
+    GENERATE
+    OUTPUT "${CMAKE_BINARY_DIR}/native/playtest-deck-manifest.json"
+    CONTENT "{\n  \"product\": \"playtest-deck\",\n  \"version\": \"${PROJECT_VERSION}\"\n}\n"
+)
 add_subdirectory(core)
 add_subdirectory(storage)
 add_subdirectory(ipc)

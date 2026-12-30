@@ -2,14 +2,17 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMessageBox>
 #include <QPointer>
+#include <QPushButton>
 #include <QSaveFile>
 #include <QStandardPaths>
+#include <QTimer>
 #include <cstdio>
 #include <optional>
 
@@ -30,6 +33,8 @@
 #include "reportexporter.hpp"
 #include "sessioncontroller.hpp"
 #include "sessionstore.hpp"
+#include "speechruntime.hpp"
+#include "speechsetup.hpp"
 #include "startupmanager.hpp"
 #include "transcriptionqueue.hpp"
 #include "traycontroller.hpp"
@@ -59,11 +64,7 @@ namespace
 		QDir().mkpath(QFileInfo(path).absolutePath());
 		QJsonObject config;
 		config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
-		QJsonObject projects;
-		QJsonObject project;
-		project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
-		projects.insert(QStringLiteral("demo"), project);
-		config.insert(QStringLiteral("projects"), projects);
+		config.insert(QStringLiteral("projects"), QJsonObject());
 		QJsonObject recording;
 		recording.insert(QStringLiteral("maxSeconds"), 600);
 		config.insert(QStringLiteral("recording"), recording);
@@ -87,6 +88,7 @@ int main(int argc, char** argv)
 	QApplication::setOrganizationName(QStringLiteral("PlaytestDeck"));
 	QApplication::setApplicationName(QStringLiteral("PlaytestDeck"));
 	QApplication::setApplicationDisplayName(QStringLiteral("Playtest Deck"));
+	QApplication::setApplicationVersion(QStringLiteral(DECK_PRODUCT_VERSION));
 	QApplication::setQuitOnLastWindowClosed(false);
 
 	const QStringList arguments = app.arguments();
@@ -113,59 +115,83 @@ int main(int argc, char** argv)
 		configPath = deck::ProjectStore::defaultConfigPath(dataDirectory);
 	}
 	deck::ProjectStore projects;
+	bool loaded = false;
 	if (QFileInfo::exists(configPath))
 	{
-		if (!projects.load(configPath, &error))
+		loaded = projects.load(configPath, &error);
+		while (!loaded)
 		{
-			QMessageBox::critical(
-				nullptr,
-				QStringLiteral("Playtest Deck configuration"),
-				QStringLiteral("Cannot load configuration:\n") + error
+			QMessageBox box;
+			box.setIcon(QMessageBox::Critical);
+			box.setWindowTitle(QStringLiteral("Playtest Deck configuration"));
+			box.setText(QStringLiteral("Cannot load configuration:\n") + error);
+			box.setInformativeText(QStringLiteral(
+				"Choose another configuration file or recover by keeping the original as a "
+				"backup and creating a new empty configuration."
+			));
+			auto* chooseButton = box.addButton(
+				QStringLiteral("Choose another configuration…"), QMessageBox::AcceptRole
 			);
+			auto* recoverButton = box.addButton(
+				QStringLiteral("Recover as new configuration"), QMessageBox::ActionRole
+			);
+			box.addButton(QMessageBox::Cancel);
+			box.exec();
+			if (box.clickedButton() == chooseButton)
+			{
+				const QString selected = QFileDialog::getOpenFileName(
+					nullptr,
+					QStringLiteral("Choose Playtest Deck configuration"),
+					QFileInfo(configPath).absolutePath(),
+					QStringLiteral("Playtest Deck configuration (*.json);;All files (*)")
+				);
+				if (selected.isEmpty())
+				{
+					continue;
+				}
+				configPath = selected;
+				error.clear();
+				loaded = projects.load(configPath, &error);
+				if (!loaded && error.isEmpty())
+				{
+					error = QStringLiteral("Cannot load selected configuration");
+				}
+				continue;
+			}
+			if (box.clickedButton() == recoverButton)
+			{
+				QString backup = configPath + QStringLiteral(".backup-") +
+					QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss"));
+				int suffix = 1;
+				while (QFileInfo::exists(backup))
+				{
+					backup = configPath + QStringLiteral(".backup-") +
+						QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyyMMdd-HHmmss")
+						) +
+						QStringLiteral("-") + QString::number(suffix++);
+				}
+				if (!QFile::rename(configPath, backup))
+				{
+					error = QStringLiteral("Cannot preserve the original configuration file");
+					continue;
+				}
+				error.clear();
+				loaded = createEmptyConfig(configPath, &error) && projects.load(configPath, &error);
+				continue;
+			}
 			return 1;
 		}
 	}
 	else
 	{
-		const QString legacyConfig =
-			QDir::current().filePath(QStringLiteral("playtest/config.json"));
-		if (QFileInfo::exists(legacyConfig))
+		if (!createEmptyConfig(configPath, &error) || !projects.load(configPath, &error))
 		{
-			if (!projects.loadLegacy(legacyConfig, dataDirectory, &error))
-			{
-				QMessageBox::critical(
-					nullptr,
-					QStringLiteral("Playtest Deck configuration"),
-					QStringLiteral("Cannot import legacy configuration:\n") + error
-				);
-				return 1;
-			}
-		}
-		else
-		{
-			if (!createEmptyConfig(configPath, &error) || !projects.load(configPath, &error))
-			{
-				QMessageBox::critical(
-					nullptr,
-					QStringLiteral("Playtest Deck configuration"),
-					QStringLiteral("Cannot create configuration:\n") + error
-				);
-				return 1;
-			}
-		}
-	}
-
-	if (projects.projects().isEmpty())
-	{
-		projects.ensureDefaultProject();
-		QString saveError;
-		if (!projects.save(&saveError))
-		{
-			QMessageBox::warning(
+			QMessageBox::critical(
 				nullptr,
 				QStringLiteral("Playtest Deck configuration"),
-				QStringLiteral("Could not save the default project:\n") + saveError
+				QStringLiteral("Cannot create configuration:\n") + error
 			);
+			return 1;
 		}
 	}
 
@@ -221,7 +247,13 @@ int main(int argc, char** argv)
 		}
 	);
 
+	deck::SpeechModelManager speechModels(
+		deck::SpeechModelManager::defaultCacheRoot(),
+		deck::SpeechModelManager::defaultManifestPath(QCoreApplication::applicationDirPath())
+	);
+	deck::SpeechSetupController speechSetup(&projects, &speechModels);
 	MainWindow window(&projects, &controller);
+	window.setSpeechSetup(&speechSetup);
 	TrayController tray;
 	window.setCapabilities(true, true, true, true);
 	QHash<QString, QPointer<BugDialog>> bugDialogs;
@@ -230,10 +262,11 @@ int main(int argc, char** argv)
 		&window,
 		&MainWindow::diagnosticsRequested,
 		&controller,
-		[&projects, &window, &startupManager]()
+		[&projects, &speechSetup, &window, &startupManager]()
 		{
 			auto* dialog = new DiagnosticsDialog(
 				&projects,
+				&speechSetup,
 				[&startupManager]()
 				{
 					const auto status =
@@ -447,18 +480,34 @@ int main(int argc, char** argv)
 			}
 		}
 	);
-	const QString workerScript = deck::WorkerAdapter::resolveScriptPath(
-		QCoreApplication::applicationDirPath(), QDir::currentPath()
-	);
-	deck::WorkerOptions workerOptions;
-	workerOptions.m_python = projects.whisper().m_python;
-	workerOptions.m_scriptPath = workerScript;
-	workerOptions.m_model = projects.whisper().m_model;
-	workerOptions.m_device = projects.whisper().m_device;
-	workerOptions.m_computeType = projects.whisper().m_computeType;
-	workerOptions.m_cpuThreads = projects.whisper().m_cpuThreads;
-	workerOptions.m_language = projects.whisper().m_language;
-	workerAdapter.setOptions(workerOptions);
+	bool workerConfigurationPending = false;
+	const auto applyWorkerOptions =
+		[&projects, &speechSetup, &workerAdapter, &transcriptionQueue, &workerConfigurationPending](
+		)
+	{
+		if (transcriptionQueue.isBusy())
+		{
+			workerConfigurationPending = true;
+			return;
+		}
+		deck::SpeechRuntimeOptions runtimeOptions;
+		runtimeOptions.m_applicationDirectory = QCoreApplication::applicationDirPath();
+		runtimeOptions.m_workingDirectory = QDir::currentPath();
+		runtimeOptions.m_configuredPython = projects.whisper().m_python;
+		const deck::SpeechRuntime runtime = deck::SpeechRuntimeResolver::resolve(runtimeOptions);
+		deck::WorkerOptions workerOptions;
+		workerOptions.m_python = runtime.isValid() ? runtime.m_python : QString();
+		workerOptions.m_scriptPath = runtime.isValid() ? runtime.m_script : QString();
+		workerOptions.m_model = speechSetup.resolvedModelPath();
+		workerOptions.m_device = projects.whisper().m_device;
+		workerOptions.m_computeType = projects.whisper().m_computeType;
+		workerOptions.m_cpuThreads = projects.whisper().m_cpuThreads;
+		workerOptions.m_language = projects.whisper().m_language;
+		workerAdapter.close();
+		workerAdapter.setOptions(workerOptions);
+		workerConfigurationPending = false;
+	};
+	applyWorkerOptions();
 	transcriptionQueue.setTranscriber(
 		[&workerAdapter](
 			const QString& jobId,
@@ -477,11 +526,45 @@ int main(int argc, char** argv)
 		}
 	);
 	QObject::connect(
+		&speechSetup,
+		&deck::SpeechSetupController::workerConfigurationChanged,
+		&workerAdapter,
+		[&applyWorkerOptions]()
+		{
+			applyWorkerOptions();
+		}
+	);
+	QObject::connect(
 		&controller,
 		&deck::SessionController::transcriptionRequested,
 		&transcriptionQueue,
-		[&transcriptionQueue](const deck::TranscriptionRequest& request)
+		[&transcriptionQueue, &speechSetup, &controller](const deck::TranscriptionRequest& request)
 		{
+			if (!speechSetup.canTranscribe())
+			{
+				const QString message = speechSetup.runtime().isValid()
+					? QStringLiteral(
+						  "Local transcription model is not installed; audio was kept for later "
+						  "transcription"
+					  )
+					: QStringLiteral(
+						  "Local transcription runtime is not installed; audio was kept for later "
+						  "transcription"
+					  );
+				QPointer<deck::SessionController> guard(&controller);
+				QTimer::singleShot(
+					0,
+					&controller,
+					[guard, jobId = request.m_jobId, message]()
+					{
+						if (guard)
+						{
+							guard->completeTranscription(jobId, deck::TranscriptResult{}, message);
+						}
+					}
+				);
+				return;
+			}
 			deck::TranscriptionQueueJob job;
 			job.m_jobId = request.m_jobId;
 			job.m_sessionKey = request.m_sessionKey;
@@ -497,11 +580,15 @@ int main(int argc, char** argv)
 		&transcriptionQueue,
 		&deck::TranscriptionQueue::jobFinished,
 		&controller,
-		[&controller](
+		[&controller, &transcriptionQueue, &workerConfigurationPending, &applyWorkerOptions](
 			const QString& jobId, const deck::TranscriptResult& result, const QString& error
 		)
 		{
 			controller.completeTranscription(jobId, result, error);
+			if (workerConfigurationPending && !transcriptionQueue.isBusy())
+			{
+				applyWorkerOptions();
+			}
 		}
 	);
 
@@ -591,41 +678,67 @@ int main(int argc, char** argv)
 			return router.handle(request);
 		}
 	);
-	QObject::connect(
-		&window,
-		&MainWindow::quitRequested,
-		&app,
-		[&window, &app]
+	bool cleanedUp = false;
+	const auto performCleanup = [&cleanedUp,
+								 &controller,
+								 &captureService,
+								 &captureStream,
+								 &audioRecorder,
+								 &transcriptionQueue,
+								 &workerAdapter]() -> bool
+	{
+		if (cleanedUp)
 		{
-			window.prepareQuit();
-			app.quit();
+			return true;
 		}
-	);
-	QObject::connect(&tray, &TrayController::quitRequested, &app, &QCoreApplication::quit);
+		controller.beginShutdown();
+		if (!captureService.activeJobId().isEmpty())
+		{
+			captureService.cancel(captureService.activeJobId());
+		}
+		captureStream.stop();
+		audioRecorder.stop();
+		transcriptionQueue.cancelAll();
+		workerAdapter.close();
+		if (!controller.shutdown(15000))
+		{
+			return false;
+		}
+		cleanedUp = true;
+		return true;
+	};
+	const auto quitWithDrain = [&window, &controller, &app, &performCleanup]()
+	{
+		if (!performCleanup())
+		{
+			controller.cancelShutdown();
+			QMessageBox::warning(
+				&window,
+				QStringLiteral("Playtest Deck"),
+				QStringLiteral(
+					"Pending writes did not finish. Keep the app open and try quitting again."
+				)
+			);
+			return;
+		}
+		window.prepareQuit();
+		app.quit();
+	};
+	QObject::connect(&window, &MainWindow::quitRequested, &app, quitWithDrain);
+	QObject::connect(&tray, &TrayController::quitRequested, &app, quitWithDrain);
 	QObject::connect(
 		&app,
 		&QCoreApplication::aboutToQuit,
 		&window,
-		[&controller,
-		 &window,
-		 &store,
-		 &captureService,
-		 &captureStream,
-		 &audioRecorder,
-		 &transcriptionQueue,
-		 &workerAdapter]
+		[&window, &store, &performCleanup]()
 		{
 			window.prepareQuit();
-			if (!captureService.activeJobId().isEmpty())
+			if (!performCleanup() || !store.waitForWrites(15000))
 			{
-				captureService.cancel(captureService.activeJobId());
+				std::fprintf(
+					stderr, "Playtest Deck: pending writes did not finish during shutdown\n"
+				);
 			}
-			captureStream.stop();
-			controller.shutdown();
-			audioRecorder.stop();
-			transcriptionQueue.cancelAll();
-			workerAdapter.close();
-			store.waitForWrites(15000);
 		}
 	);
 

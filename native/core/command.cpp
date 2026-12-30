@@ -131,6 +131,8 @@ namespace deck
 			return QStringLiteral("resume-note");
 		case CommandType::RetryTranscription:
 			return QStringLiteral("retry");
+		case CommandType::RetrySave:
+			return QStringLiteral("retry-save");
 		case CommandType::Show:
 			return QStringLiteral("show");
 		case CommandType::Hide:

@@ -1,13 +1,21 @@
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QUrl>
 
 #include "audiorecorder.hpp"
 #include "audiotest.hpp"
+#include "projectstore.hpp"
+#include "speechruntime.hpp"
+#include "speechsetup.hpp"
 #include "transcriptionqueue.hpp"
 #include "workeradapter.hpp"
 
@@ -60,6 +68,142 @@ namespace
 	{
 		return QStringLiteral(DECK_FAKEWORKER_PATH);
 	}
+
+	void writeBytes(const QString& path, const QByteArray& bytes)
+	{
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QFile file(path);
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(bytes);
+		file.close();
+	}
+
+	QString sha256Hex(const QByteArray& bytes)
+	{
+		return QString::fromLatin1(
+			QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex()
+		);
+	}
+
+	struct TinyModelFixture
+	{
+		QTemporaryDir m_temporary;
+		QString m_sourceDirectory;
+		QString m_cacheRoot;
+		QString m_manifestPath;
+		QByteArray m_firstBytes = QByteArrayLiteral("tiny-model-weights");
+		QByteArray m_secondBytes = QByteArrayLiteral("{\"vocabulary\":[]}");
+
+		bool write(const QString& name, const QByteArray& bytes)
+		{
+			const QString path = QDir(m_sourceDirectory).filePath(name);
+			QDir().mkpath(m_sourceDirectory);
+			QFile file(path);
+			if (!file.open(QIODevice::WriteOnly))
+			{
+				return false;
+			}
+			file.write(bytes);
+			file.close();
+			return true;
+		}
+
+		bool writeManifest(qint64 downloadBytesOverride = 0, const QString& firstUrl = QString())
+		{
+			QJsonArray files;
+			QJsonObject first;
+			first.insert(QStringLiteral("path"), QStringLiteral("model.bin"));
+			first.insert(
+				QStringLiteral("url"),
+				firstUrl.isEmpty()
+					? QUrl::fromLocalFile(
+						  QDir(m_sourceDirectory).filePath(QStringLiteral("model.bin"))
+					  )
+						  .toString()
+					: firstUrl
+			);
+			first.insert(QStringLiteral("size"), m_firstBytes.size());
+			first.insert(QStringLiteral("sha256"), sha256Hex(m_firstBytes));
+			files.append(first);
+			QJsonObject second;
+			second.insert(QStringLiteral("path"), QStringLiteral("config.json"));
+			second.insert(
+				QStringLiteral("url"),
+				QUrl::fromLocalFile(QDir(m_sourceDirectory).filePath(QStringLiteral("config.json")))
+					.toString()
+			);
+			second.insert(QStringLiteral("size"), m_secondBytes.size());
+			second.insert(QStringLiteral("sha256"), sha256Hex(m_secondBytes));
+			files.append(second);
+			QJsonObject model;
+			model.insert(QStringLiteral("id"), QStringLiteral("small"));
+			model.insert(QStringLiteral("displayName"), QStringLiteral("Tiny model"));
+			model.insert(QStringLiteral("repository"), QStringLiteral("Example/tiny-model"));
+			model.insert(QStringLiteral("revision"), QStringLiteral("rev-test"));
+			const qint64 total = m_firstBytes.size() + m_secondBytes.size();
+			model.insert(
+				QStringLiteral("downloadBytes"),
+				downloadBytesOverride > 0 ? downloadBytesOverride : total
+			);
+			model.insert(QStringLiteral("storageBytes"), total);
+			model.insert(QStringLiteral("files"), files);
+			QJsonObject manifest;
+			manifest.insert(
+				QStringLiteral("format"), QStringLiteral("playtest-deck-model-manifest")
+			);
+			manifest.insert(QStringLiteral("version"), 1);
+			manifest.insert(QStringLiteral("models"), QJsonArray{model});
+			QFile file(m_manifestPath);
+			if (!file.open(QIODevice::WriteOnly))
+			{
+				return false;
+			}
+			file.write(QJsonDocument(manifest).toJson());
+			file.close();
+			return true;
+		}
+
+		bool prepare()
+		{
+			if (!m_temporary.isValid())
+			{
+				return false;
+			}
+			m_sourceDirectory = QDir(m_temporary.path()).filePath(QStringLiteral("source model"));
+			m_cacheRoot = QDir(m_temporary.path()).filePath(QStringLiteral("cache root"));
+			m_manifestPath = QDir(m_temporary.path()).filePath(QStringLiteral("manifest.json"));
+			return write(QStringLiteral("model.bin"), m_firstBytes) &&
+				write(QStringLiteral("config.json"), m_secondBytes) && writeManifest();
+		}
+	};
+
+	QString tinyFixturePath(const QString& root)
+	{
+		const QString path = QDir(root).filePath(QStringLiteral("fixture with space.wav"));
+		writeBytes(path, QByteArrayLiteral("fake wav"));
+		return path;
+	}
+	struct ScopedEnvironment
+	{
+		explicit ScopedEnvironment(const char* name)
+			: m_name(name), m_previous(qgetenv(name)), m_had(qEnvironmentVariableIsSet(name))
+		{
+		}
+		~ScopedEnvironment()
+		{
+			if (m_had)
+			{
+				qputenv(m_name, m_previous);
+			}
+			else
+			{
+				qunsetenv(m_name);
+			}
+		}
+		const char* m_name;
+		QByteArray m_previous;
+		bool m_had;
+	};
 } // namespace
 
 void AudioTest::wavHeaderIsWellFormedAndBounded()
@@ -179,65 +323,466 @@ void AudioTest::workerAdapterReportsMissingExecutable()
 
 void AudioTest::workerScriptPathResolvesWorkingBundledAndFallbackLocations()
 {
+	ScopedEnvironment workerOverride("PLAYTEST_WORKER");
+	ScopedEnvironment pythonOverride("PLAYTEST_WORKER_PYTHON");
+	ScopedEnvironment developerMode("PLAYTEST_DEVELOPER_MODE");
+	ScopedEnvironment manifestOverride("PLAYTEST_MODEL_MANIFEST");
+	qunsetenv("PLAYTEST_WORKER");
+	qunsetenv("PLAYTEST_WORKER_PYTHON");
+	qunsetenv("PLAYTEST_DEVELOPER_MODE");
 	QTemporaryDir temporary;
 	QVERIFY(temporary.isValid());
 	const QDir root(temporary.path());
 	const QString working = root.filePath(QStringLiteral("working directory"));
 	const QString application = root.filePath(QStringLiteral("app/bin"));
 	const QString workingWorker = QDir(working).filePath(QStringLiteral("playtest/worker.py"));
-	const QString applicationWorker =
-		QDir(application).filePath(QStringLiteral("playtest/worker.py"));
-	const QString bundledWorker =
-		QDir(application).filePath(QStringLiteral("../share/playtest-deck/worker.py"));
-	const auto writeMarker = [](const QString& path)
-	{
-		QDir().mkpath(QFileInfo(path).absolutePath());
-		QFile file(path);
-		QVERIFY(file.open(QIODevice::WriteOnly));
-		file.write("worker");
-	};
+	const QString workingPython = QDir(working).filePath(
+#ifdef Q_OS_WIN
+		QStringLiteral("playtest/.venv/Scripts/python.exe")
+#else
+		QStringLiteral("playtest/.venv/bin/python")
+#endif
+	);
+	const QString runtimeRoot =
+		root.filePath(QStringLiteral("app/share/playtest-deck/worker-runtime"));
+	const QString runtimePython = QDir(runtimeRoot)
+									  .filePath(
+#ifdef Q_OS_WIN
+										  QStringLiteral("python.exe")
+#else
+										  QStringLiteral("bin/python")
+#endif
+									  );
+	const QString runtimeWorker = QDir(runtimeRoot).filePath(QStringLiteral("worker.py"));
 	QVERIFY(QDir().mkpath(working));
 	QVERIFY(QDir().mkpath(application));
-	const bool hadOverride = qEnvironmentVariableIsSet("PLAYTEST_WORKER");
-	const QByteArray previousOverride = qgetenv("PLAYTEST_WORKER");
-	const QString configured = root.filePath(QStringLiteral("explicit/worker.py"));
-	qputenv("PLAYTEST_WORKER", configured.toUtf8());
-	QCOMPARE(deck::WorkerAdapter::resolveScriptPath(application, working), configured);
-	if (hadOverride)
+	writeBytes(workingWorker, "decoy");
+	writeBytes(workingPython, "decoy-python");
+
+	QVERIFY(deck::WorkerAdapter::resolveScriptPath(application, working).isEmpty());
+	qputenv("PLAYTEST_DEVELOPER_MODE", "1");
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(workingWorker).absoluteFilePath()
+	);
+	deck::SpeechRuntimeOptions options;
+	options.m_applicationDirectory = application;
+	options.m_workingDirectory = working;
+	deck::SpeechRuntime developer = deck::SpeechRuntimeResolver::resolve(options);
+	QCOMPARE(developer.m_state, deck::SpeechRuntime::State::Developer);
+	QCOMPARE(developer.m_python, QFileInfo(workingPython).absoluteFilePath());
+	qunsetenv("PLAYTEST_DEVELOPER_MODE");
+
+	writeBytes(runtimePython, "stub");
+	writeBytes(runtimeWorker, "worker");
+	writeBytes(
+		QDir(runtimeRoot).filePath(QStringLiteral("runtime.json")), "{\"version\":\"test-1\"}"
+	);
+	deck::SpeechRuntime installed = deck::SpeechRuntimeResolver::resolve(options);
+	QCOMPARE(installed.m_state, deck::SpeechRuntime::State::Installed);
+	QCOMPARE(installed.m_version, QStringLiteral("test-1"));
+	QCOMPARE(installed.m_script, QFileInfo(runtimeWorker).absoluteFilePath());
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(runtimeWorker).absoluteFilePath()
+	);
+
+	const QString explicitScript = root.filePath(QStringLiteral("explicit/worker.py"));
+	writeBytes(explicitScript, "worker");
+	qputenv("PLAYTEST_WORKER", explicitScript.toUtf8());
+	const QString python = pythonExecutable();
+	if (!python.isEmpty())
 	{
-		qputenv("PLAYTEST_WORKER", previousOverride);
+		qputenv("PLAYTEST_WORKER_PYTHON", python.toUtf8());
 	}
-	else
+	deck::SpeechRuntime overrideRuntime = deck::SpeechRuntimeResolver::resolve(options);
+	QCOMPARE(overrideRuntime.m_state, deck::SpeechRuntime::State::Developer);
+	QCOMPARE(overrideRuntime.m_script, QFileInfo(explicitScript).absoluteFilePath());
+	QCOMPARE(
+		deck::WorkerAdapter::resolveScriptPath(application, working),
+		QFileInfo(explicitScript).absoluteFilePath()
+	);
+}
+
+void AudioTest::speechRuntimeResolutionIgnoresDecoyWorkingDirectories()
+{
+	ScopedEnvironment workerOverride("PLAYTEST_WORKER");
+	ScopedEnvironment pythonOverride("PLAYTEST_WORKER_PYTHON");
+	ScopedEnvironment developerMode("PLAYTEST_DEVELOPER_MODE");
+	qunsetenv("PLAYTEST_WORKER");
+	qunsetenv("PLAYTEST_WORKER_PYTHON");
+	qunsetenv("PLAYTEST_DEVELOPER_MODE");
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	const QString working = root.filePath(QStringLiteral("decoy working directory"));
+	const QString application = root.filePath(QStringLiteral("install/bin"));
+	const QString decoyWorker = QDir(working).filePath(QStringLiteral("playtest/worker.py"));
+	const QString decoyPython = QDir(working).filePath(
+#ifdef Q_OS_WIN
+		QStringLiteral("playtest/.venv/Scripts/python.exe")
+#else
+		QStringLiteral("playtest/.venv/bin/python")
+#endif
+	);
+	writeBytes(decoyWorker, "decoy");
+	writeBytes(decoyPython, "decoy-python");
+	QDir().mkpath(application);
+	deck::SpeechRuntimeOptions options;
+	options.m_applicationDirectory = application;
+	options.m_workingDirectory = working;
+	deck::SpeechRuntime missing = deck::SpeechRuntimeResolver::resolve(options);
+	QCOMPARE(missing.m_state, deck::SpeechRuntime::State::Missing);
+	QVERIFY(missing.m_python.isEmpty());
+	QVERIFY(missing.m_script.isEmpty());
+	QVERIFY(missing.m_error.contains(QStringLiteral("not installed")));
+
+	const QString legacyPython =
+#ifdef Q_OS_WIN
+		QDir(deck::ProjectStore::defaultWorkerVenvDirectory())
+			.filePath(QStringLiteral("Scripts/python.exe"));
+#else
+		QDir(deck::ProjectStore::defaultWorkerVenvDirectory())
+			.filePath(QStringLiteral("bin/python"));
+#endif
+	if (!QFileInfo::exists(legacyPython))
 	{
-		qunsetenv("PLAYTEST_WORKER");
+		options.m_configuredPython = legacyPython;
+		deck::SpeechRuntime legacy = deck::SpeechRuntimeResolver::resolve(options);
+		QCOMPARE(legacy.m_state, deck::SpeechRuntime::State::Missing);
+		QVERIFY(legacy.m_legacyAutoPath);
+		QVERIFY(legacy.m_error.contains(QStringLiteral("worker-venv")));
 	}
 
-	QCOMPARE(
-		deck::WorkerAdapter::resolveScriptPath(application, working),
-		QFileInfo(workingWorker).absoluteFilePath()
+	const QString customMissing = root.filePath(QStringLiteral("custom/python"));
+	options.m_configuredPython = customMissing;
+	qputenv("PLAYTEST_DEVELOPER_MODE", "1");
+	deck::SpeechRuntime custom = deck::SpeechRuntimeResolver::resolve(options);
+	QCOMPARE(custom.m_state, deck::SpeechRuntime::State::Missing);
+	QVERIFY(!custom.m_legacyAutoPath);
+	QVERIFY(custom.m_error.contains(QStringLiteral("Configured worker Python")));
+	QVERIFY(custom.m_script.isEmpty());
+}
+
+void AudioTest::speechModelManagerInstallsVerifiesImportsAndRejectsDamagedFiles()
+{
+	TinyModelFixture fixture;
+	QVERIFY(fixture.prepare());
+	deck::SpeechModelManager manager(fixture.m_cacheRoot, fixture.m_manifestPath);
+	QCOMPARE(manager.models().size(), 1);
+	QVERIFY(manager.model(QStringLiteral("small")).has_value());
+	deck::SpeechModelStatus initial = manager.status(QStringLiteral("small"));
+	QCOMPARE(initial.m_state, deck::SpeechModelStatus::State::Missing);
+	QVERIFY(!manager.verifyModel(QStringLiteral("small")));
+
+	QSignalSpy finishedSpy(&manager, &deck::SpeechModelManager::installFinished);
+	QSignalSpy progressSpy(&manager, &deck::SpeechModelManager::installProgress);
+	bool done = false;
+	bool installOk = false;
+	QString installError;
+	manager.install(
+		QStringLiteral("small"),
+		[&done, &installOk, &installError](bool ok, const QString& error)
+		{
+			done = true;
+			installOk = ok;
+			installError = error;
+		}
 	);
-	writeMarker(workingWorker);
-	QCOMPARE(
-		deck::WorkerAdapter::resolveScriptPath(application, working),
-		QFileInfo(workingWorker).absoluteFilePath()
+	QTRY_VERIFY_WITH_TIMEOUT(done, 5000);
+	QVERIFY2(installOk, qPrintable(installError));
+	QCOMPARE(finishedSpy.count(), 1);
+	QVERIFY(progressSpy.count() >= 1);
+	deck::SpeechModelStatus present = manager.status(QStringLiteral("small"));
+	QCOMPARE(present.m_state, deck::SpeechModelStatus::State::Present);
+	QVERIFY2(manager.verifyModel(QStringLiteral("small")), qPrintable(present.m_error));
+	const QString modelPath = QDir(present.m_directory).filePath(QStringLiteral("model.bin"));
+	QVERIFY(QFileInfo::exists(modelPath));
+
+	writeBytes(modelPath, QByteArrayLiteral("damaged"));
+	deck::SpeechModelStatus damaged = manager.status(QStringLiteral("small"));
+	QCOMPARE(damaged.m_state, deck::SpeechModelStatus::State::Invalid);
+	QVERIFY(damaged.m_error.contains(QStringLiteral("size mismatch")));
+	QString verifyError;
+	QVERIFY(!manager.verifyModel(QStringLiteral("small"), &verifyError));
+	QVERIFY(!verifyError.isEmpty());
+
+	QString importError;
+	QVERIFY2(
+		manager.importLocalFolder(QStringLiteral("small"), fixture.m_sourceDirectory, &importError),
+		qPrintable(importError)
 	);
-	QVERIFY(QFile::remove(workingWorker));
-	writeMarker(applicationWorker);
 	QCOMPARE(
-		deck::WorkerAdapter::resolveScriptPath(application, working),
-		QFileInfo(applicationWorker).absoluteFilePath()
+		manager.status(QStringLiteral("small")).m_state, deck::SpeechModelStatus::State::Present
 	);
-	QVERIFY(QFile::remove(applicationWorker));
-	writeMarker(bundledWorker);
+	QVERIFY(manager.verifyModel(QStringLiteral("small")));
+
+	const QString legacyRoot =
+		QDir(fixture.m_temporary.path()).filePath(QStringLiteral("legacy cache"));
+	writeBytes(QDir(legacyRoot).filePath(QStringLiteral("small/model.bin")), fixture.m_firstBytes);
+	writeBytes(
+		QDir(legacyRoot).filePath(QStringLiteral("small/config.json")), fixture.m_secondBytes
+	);
+	deck::SpeechModelManager legacyManager(legacyRoot, fixture.m_manifestPath);
+	deck::SpeechModelStatus reused = legacyManager.status(QStringLiteral("small"));
+	QCOMPARE(reused.m_state, deck::SpeechModelStatus::State::Present);
+	QVERIFY(reused.m_reusedCache);
+	QVERIFY(legacyManager.verifyModel(QStringLiteral("small")));
+
+	const QString cancelCache =
+		QDir(fixture.m_temporary.path()).filePath(QStringLiteral("cancel cache"));
+	deck::SpeechModelManager cancelManager(cancelCache, fixture.m_manifestPath);
+	bool cancelDone = false;
+	QString cancelError;
+	cancelManager.install(
+		QStringLiteral("small"),
+		[&cancelDone, &cancelError](bool ok, const QString& error)
+		{
+			cancelDone = true;
+			cancelError = ok ? QString() : error;
+		}
+	);
+	cancelManager.cancel();
+	QTRY_VERIFY_WITH_TIMEOUT(cancelDone, 5000);
+	QVERIFY(cancelError.contains(QStringLiteral("cancel"), Qt::CaseInsensitive));
 	QCOMPARE(
-		deck::WorkerAdapter::resolveScriptPath(application, working),
-		QFileInfo(bundledWorker).absoluteFilePath()
+		cancelManager.status(QStringLiteral("small")).m_state,
+		deck::SpeechModelStatus::State::Missing
 	);
-	QVERIFY(QFile::remove(bundledWorker));
+
+	QVERIFY(QFile::remove(QDir(fixture.m_sourceDirectory).filePath(QStringLiteral("model.bin"))));
+	bool failDone = false;
+	QString failError;
+	manager.install(
+		QStringLiteral("small"),
+		[&failDone, &failError](bool ok, const QString& error)
+		{
+			failDone = true;
+			failError = ok ? QString() : error;
+		}
+	);
+	QTRY_VERIFY_WITH_TIMEOUT(failDone, 5000);
+	QVERIFY(!failError.isEmpty());
+	QVERIFY(failError.contains(QStringLiteral("Could not read model file")));
 	QCOMPARE(
-		deck::WorkerAdapter::resolveScriptPath(application, working),
-		QFileInfo(workingWorker).absoluteFilePath()
+		manager.status(QStringLiteral("small")).m_state, deck::SpeechModelStatus::State::Present
 	);
+	QVERIFY(manager.verifyModel(QStringLiteral("small")));
+
+	writeBytes(
+		QDir(fixture.m_sourceDirectory).filePath(QStringLiteral("model.bin")), fixture.m_firstBytes
+	);
+	QVERIFY(fixture.writeManifest(1000000000000000LL));
+	const QString diskCache =
+		QDir(fixture.m_temporary.path()).filePath(QStringLiteral("disk cache"));
+	deck::SpeechModelManager diskManager(diskCache, fixture.m_manifestPath);
+	bool diskDone = false;
+	QString diskError;
+	diskManager.install(
+		QStringLiteral("small"),
+		[&diskDone, &diskError](bool ok, const QString& error)
+		{
+			diskDone = true;
+			diskError = ok ? QString() : error;
+		}
+	);
+	QTRY_VERIFY_WITH_TIMEOUT(diskDone, 5000);
+	QVERIFY(diskError.contains(QStringLiteral("Not enough disk space")));
+	QCOMPARE(
+		diskManager.status(QStringLiteral("small")).m_state, deck::SpeechModelStatus::State::Missing
+	);
+}
+
+void AudioTest::speechSetupControllerStatesAndProbe()
+{
+	ScopedEnvironment workerOverride("PLAYTEST_WORKER");
+	ScopedEnvironment pythonOverride("PLAYTEST_WORKER_PYTHON");
+	ScopedEnvironment developerMode("PLAYTEST_DEVELOPER_MODE");
+	ScopedEnvironment probeFailure("FAKE_WORKER_PROBE_FAIL");
+	ScopedEnvironment workerSleep("FAKE_WORKER_SLEEP_MS");
+	qunsetenv("PLAYTEST_DEVELOPER_MODE");
+	qunsetenv("FAKE_WORKER_PROBE_FAIL");
+	qunsetenv("FAKE_WORKER_SLEEP_MS");
+	const QString python = pythonExecutable();
+	if (python.isEmpty())
+	{
+		QSKIP("Python is not installed");
+	}
+	qputenv("PLAYTEST_WORKER_PYTHON", python.toUtf8());
+	qputenv("PLAYTEST_WORKER", fakeWorkerPath().toUtf8());
+
+	TinyModelFixture fixture;
+	QVERIFY(fixture.prepare());
+	const QDir root(fixture.m_temporary.path());
+	const QString decoyWorking = root.filePath(QStringLiteral("decoy work"));
+	writeBytes(
+		QDir(decoyWorking).filePath(QStringLiteral("playtest/worker.py")),
+		QByteArrayLiteral("decoy")
+	);
+	const QString configPath = root.filePath(QStringLiteral("config.json"));
+	QJsonObject project;
+	project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+	QJsonObject projects;
+	projects.insert(QStringLiteral("demo"), project);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("model"), QStringLiteral("small"));
+	whisper.insert(QStringLiteral("device"), QStringLiteral("cpu"));
+	whisper.insert(QStringLiteral("computeType"), QStringLiteral("int8"));
+	whisper.insert(QStringLiteral("language"), QStringLiteral("en"));
+	whisper.insert(QStringLiteral("cpuThreads"), 2);
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	config.insert(QStringLiteral("projects"), projects);
+	config.insert(QStringLiteral("whisper"), whisper);
+	writeBytes(configPath, QJsonDocument(config).toJson());
+	deck::ProjectStore store;
+	QString loadError;
+	QVERIFY2(store.load(configPath, &loadError), qPrintable(loadError));
+	deck::SpeechModelManager models(fixture.m_cacheRoot, fixture.m_manifestPath);
+	deck::SpeechSetupController setup(&store, &models);
+	setup.setApplicationDirectory(root.filePath(QStringLiteral("app/bin")));
+	setup.setWorkingDirectory(decoyWorking);
+	setup.setFixturePath(tinyFixturePath(fixture.m_temporary.path()));
+	setup.setExpectedPhrase(QStringLiteral("fake spoken phrase"));
+	setup.setProbeTimeoutMs(10000);
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::RuntimeReadyModelAbsent);
+	QVERIFY(!setup.canTranscribe());
+	QSignalSpy changedSpy(&setup, &deck::SpeechSetupController::stateChanged);
+	QSignalSpy probeSpy(&setup, &deck::SpeechSetupController::probeFinished);
+	QSignalSpy configSpy(&setup, &deck::SpeechSetupController::workerConfigurationChanged);
+	QVERIFY(setup.startInstall());
+	QTRY_COMPARE_WITH_TIMEOUT(
+		setup.state(), deck::SpeechSetupController::State::ModelPresent, 5000
+	);
+	QVERIFY(setup.canTranscribe());
+	QVERIFY(!setup.resolvedModelPath().isEmpty());
+	QVERIFY(changedSpy.count() >= 2);
+	QVERIFY(configSpy.count() >= 1);
+	QVERIFY(setup.startInstall());
+	QVERIFY(setup.verifyOffline());
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Verifying);
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY2(probeSpy.at(0).at(0).toBool(), qPrintable(probeSpy.at(0).at(1).toString()));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Ready);
+	QVERIFY(setup.summary().contains(QStringLiteral("cpu")));
+	QVERIFY(setup.details().contains(QStringLiteral("Language: en")));
+
+	deck::WhisperConfig badCompute = store.whisper();
+	badCompute.m_computeType = QStringLiteral("bad");
+	QString updateError;
+	QVERIFY2(store.updateWhisper(badCompute, &updateError), qPrintable(updateError));
+	setup.refresh();
+	probeSpy.clear();
+	QVERIFY(setup.verifyOffline());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY(!probeSpy.at(0).at(0).toBool());
+	QVERIFY(probeSpy.at(0).at(1).toString().contains(QStringLiteral("Unsupported compute type")));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	QVERIFY(setup.details().contains(QStringLiteral("Stage: model")));
+	QVERIFY(setup.details().contains(QStringLiteral("exit reason: model")));
+
+	badCompute.m_computeType = QStringLiteral("int8");
+	QVERIFY2(store.updateWhisper(badCompute, &updateError), qPrintable(updateError));
+	setup.refresh();
+	qputenv("FAKE_WORKER_PROBE_FAIL", "match");
+	probeSpy.clear();
+	QVERIFY(setup.verifyOffline());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY(!probeSpy.at(0).at(0).toBool());
+	qunsetenv("FAKE_WORKER_PROBE_FAIL");
+	setup.setProbeTimeoutMs(10000);
+	probeSpy.clear();
+	QVERIFY(setup.verifyOffline());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY(probeSpy.at(0).at(0).toBool());
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Ready);
+
+	qputenv("FAKE_WORKER_SLEEP_MS", "800");
+	setup.setProbeTimeoutMs(100);
+	probeSpy.clear();
+	QVERIFY(setup.verifyOffline());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY(!probeSpy.at(0).at(0).toBool());
+	QVERIFY(probeSpy.at(0).at(1).toString().contains(QStringLiteral("timed out")));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	qunsetenv("FAKE_WORKER_SLEEP_MS");
+	setup.setProbeTimeoutMs(10000);
+
+	const QString damagedPath =
+		QDir(setup.resolvedModelPath()).filePath(QStringLiteral("model.bin"));
+	writeBytes(damagedPath, QByteArrayLiteral("damaged"));
+	setup.refresh();
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Failed);
+	QVERIFY(setup.summary().contains(QStringLiteral("damaged")));
+	QVERIFY(!setup.verifyOffline());
+	QVERIFY(setup.importLocalModel(fixture.m_sourceDirectory));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::ModelPresent);
+	probeSpy.clear();
+	QVERIFY(setup.verifyOffline());
+	QTRY_COMPARE_WITH_TIMEOUT(probeSpy.count(), 1, 10000);
+	QVERIFY(probeSpy.at(0).at(0).toBool());
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::Ready);
+
+	ScopedEnvironment noWorkerOverride("PLAYTEST_WORKER");
+	ScopedEnvironment noPythonOverride("PLAYTEST_WORKER_PYTHON");
+	qunsetenv("PLAYTEST_WORKER");
+	qunsetenv("PLAYTEST_WORKER_PYTHON");
+	deck::WhisperConfig emptyPython = store.whisper();
+	emptyPython.m_python.clear();
+	QVERIFY2(store.updateWhisper(emptyPython, &updateError), qPrintable(updateError));
+	deck::SpeechSetupController missingSetup(&store, &models);
+	missingSetup.setApplicationDirectory(root.filePath(QStringLiteral("empty app/bin")));
+	missingSetup.setWorkingDirectory(decoyWorking);
+	QCOMPARE(missingSetup.state(), deck::SpeechSetupController::State::WorkerMissing);
+	QVERIFY(missingSetup.summary().contains(QStringLiteral("Worker missing")));
+	QVERIFY(!missingSetup.startInstall());
+	QVERIFY(
+		missingSetup.logs()
+			.join(QStringLiteral(" "))
+			.contains(QStringLiteral("runtime is missing")) ||
+		missingSetup.details().contains(QStringLiteral("not installed"))
+	);
+
+	const QString legacyPython =
+#ifdef Q_OS_WIN
+		QDir(deck::ProjectStore::defaultWorkerVenvDirectory())
+			.filePath(QStringLiteral("Scripts/python.exe"));
+#else
+		QDir(deck::ProjectStore::defaultWorkerVenvDirectory())
+			.filePath(QStringLiteral("bin/python"));
+#endif
+	if (!QFileInfo::exists(legacyPython))
+	{
+		deck::WhisperConfig legacy = store.whisper();
+		legacy.m_python = legacyPython;
+		QVERIFY2(store.updateWhisper(legacy, &updateError), qPrintable(updateError));
+		missingSetup.refresh();
+		QCOMPARE(missingSetup.state(), deck::SpeechSetupController::State::WorkerMissing);
+		QVERIFY(missingSetup.runtime().m_legacyAutoPath);
+		QVERIFY(missingSetup.details().contains(QStringLiteral("worker-venv")));
+	}
+
+	qputenv("PLAYTEST_WORKER_PYTHON", python.toUtf8());
+	qputenv("PLAYTEST_WORKER", fakeWorkerPath().toUtf8());
+	deck::WhisperConfig restored = store.whisper();
+	restored.m_python = python;
+	QVERIFY2(store.updateWhisper(restored, &updateError), qPrintable(updateError));
+	const QString cancelCache = root.filePath(QStringLiteral("setup cancel cache"));
+	QVERIFY(fixture.writeManifest());
+	deck::SpeechModelManager cancelModels(cancelCache, fixture.m_manifestPath);
+	deck::SpeechSetupController cancelSetup(&store, &cancelModels);
+	cancelSetup.setApplicationDirectory(root.filePath(QStringLiteral("app/bin")));
+	cancelSetup.setWorkingDirectory(decoyWorking);
+	QCOMPARE(cancelSetup.state(), deck::SpeechSetupController::State::RuntimeReadyModelAbsent);
+	QVERIFY(cancelSetup.startInstall());
+	cancelSetup.cancelInstall();
+	QTRY_VERIFY_WITH_TIMEOUT(
+		cancelSetup.state() != deck::SpeechSetupController::State::Installing &&
+			cancelSetup.state() != deck::SpeechSetupController::State::ModelPresent &&
+			cancelSetup.state() != deck::SpeechSetupController::State::Ready,
+		5000
+	);
+	QVERIFY(cancelSetup.logs().join(QStringLiteral(" ")).contains(QStringLiteral("cancelled")));
 }
 
 void AudioTest::transcriptionQueueSerializesOrdersAndRetries()

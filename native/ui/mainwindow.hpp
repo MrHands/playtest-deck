@@ -10,6 +10,12 @@ class QLabel;
 class QListWidget;
 class QPushButton;
 class QTextBrowser;
+class QWidget;
+
+namespace deck
+{
+	class SpeechSetupController;
+}
 
 class MainWindow : public QWidget
 {
@@ -22,6 +28,7 @@ public:
 	void setCapabilities(bool capture, bool audio, bool draw, bool bug);
 	void setSharingState(bool sharing, const QString& description);
 	void setTrayAvailable(bool available);
+	void setSpeechSetup(deck::SpeechSetupController* setup);
 	void prepareQuit();
 	bool editEveryScreenshot(const QString& projectId) const;
 	void refresh();
@@ -55,14 +62,20 @@ private slots:
 	void onHistorySelected();
 
 private:
-	void execute(const deck::Command& command);
+	deck::CommandResult execute(const deck::Command& command);
 	void updateState();
 	void updateHistory();
 	void showReportPreview();
+	void reloadProjects();
+	void openCreateProject();
+	void openImportConfiguration();
+	void openManageProjects();
+	bool promptSpeechSetupForDictation();
 	QString activeProjectId() const;
 
 	deck::ProjectStore* m_projects;
 	deck::SessionController* m_controller;
+	deck::SpeechSetupController* m_speechSetup = nullptr;
 	QComboBox* m_projectCombo;
 	QLabel* m_stateLabel;
 	QLabel* m_elapsedLabel;
@@ -80,6 +93,11 @@ private:
 	QPushButton* m_drawButton;
 	QPushButton* m_hideButton;
 	QPushButton* m_settingsButton;
+	QPushButton* m_retrySaveButton;
+	QPushButton* m_manageProjectsButton;
+	QPushButton* m_createFirstProjectButton;
+	QPushButton* m_importConfigButton;
+	QWidget* m_emptyState;
 	QListWidget* m_feed;
 	QListWidget* m_history;
 	QTextBrowser* m_historyDetail;

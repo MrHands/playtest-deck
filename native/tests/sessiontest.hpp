@@ -20,9 +20,18 @@ private slots:
 	void idempotentRequestIdsDoNotRetoggle();
 	void projectStoreValidationAndLegacyIsolation();
 	void projectStoreEnsuresDefaultProject();
+	void projectLifecycleRetiresIdsAndKeepsHistory();
+	void projectValidationBoundariesAndUnknownSettings();
+	void retainedPromptUsedOnRetryAfterProjectEdit();
 	void projectBoundariesPersist();
 	void sessionStoreSingleWriterLock();
 	void recoveryRepairsPendingWorkAndLeavesLegacyUntouched();
 	void recoveryPreservesPreviousStateOnWriteFailure();
+	void finalizeSaveFailureKeepsRecoverableState();
+	void retrySaveCompletesFinalizationOnce();
+	void bugDraftSaveFailureDoesNotClaimSuccess();
+	void mediaEditSaveFailureRollsBackAndRetries();
+	void observationTextSaveFailureRollsBackAndRetries();
+	void shutdownWaitsForDelayedWritesAndRecovers();
 	void gitProviderReportsMissingGitExplicitly();
 };

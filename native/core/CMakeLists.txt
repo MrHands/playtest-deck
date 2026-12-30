@@ -25,6 +25,8 @@ target_sources(
     stroke.cpp
     strokerenderer.hpp
     strokerenderer.cpp
+    speechruntime.hpp
+    speechruntime.cpp
 )
 target_include_directories(deck-core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(deck-core PUBLIC Qt6::Core Qt6::Gui Qt6::Concurrent)

@@ -60,14 +60,26 @@ after listing devices. Restart with `npm start`.
 ## Native app first run
 
 The MSI or portable package creates `%APPDATA%\PlaytestDeck\PlaytestDeck\config.json` on first
-launch. When `projects` is empty, the app adds a default `demo` project (label `Demo`) and saves it,
-so **Start session** is usable immediately; existing empty configs are migrated the same way. Add or
-replace projects under `projects` with lowercase slug keys and a `label` (optionally `repo` and
-`prompt`), then restart the app. Output defaults to `sessions` beside the config; `Settings` open
-the Diagnostics dialog with the active paths, worker setup commands and MiraBox launcher generation.
-Screenshots work without Python; for voice notes run the reproducible worker setup commands there,
-creating the venv at `%LOCALAPPDATA%\PlaytestDeck\PlaytestDeck\worker-venv`, then run the explicit
-model download. `Check worker offline` reports a missing Python path clearly.
+launch with an empty `projects` map. Missing configuration is never seeded with a guessed Demo
+project and malformed configuration offers recovery or another file without overwriting the
+original. Use **Manage projects…** beside the project selector (or **Create your first project** and
+**Import existing configuration…** in the empty state) to create, edit, rename, delete or import
+projects. Imports resolve relative paths from the selected file and keep legacy output read-only.
+Deleting a project removes its configuration and capture boundary only; retained sessions, models
+and reports stay on disk and remain available in **Review sessions**. Existing Demo projects stay
+intact; the app never guesses whether retained recordings under that name are real.
+
+Screenshots, typed bugs and review work without Python. Local transcription is installed inside
+**Settings → Local transcription**: the packaged Windows build carries a private, versioned CPU
+worker runtime; the panel reports worker or model states separately, shows the model download and
+storage sizes and asks for explicit consent before downloading the versioned model manifest into the
+per-user model cache. Offline users can import a local model folder, damaged files can be repaired,
+and **Verify offline** loads the model and decodes the bundled speech fixture with the production
+device, compute type, language and worker invocation. Unpackaged developer builds must opt in
+explicitly with `PLAYTEST_DEVELOPER_MODE=1` and `playtest/.venv` plus `playtest/worker.py` (or set
+`PLAYTEST_WORKER_PYTHON` and `PLAYTEST_WORKER`); current-directory discovery is not used in
+production. `Diagnostics` shows runtime states, offers **Verify offline**, keeps long paths and raw
+commands in expandable redacted details, and generates MiraBox launchers.
 
 ## MiraBox setup
 
@@ -232,9 +244,13 @@ deployed separately. On Windows, building `playtest-deck` and `playtest-deck-pro
 offscreen platform plugin). The default CMake configure rejects Qt 6.9+; `-DDECK_ALLOW_NEWER_QT=ON`
 allows explicitly unqualified development checks only.
 
-Build the per-user Windows MSI installer after building the native targets:
+Build the per-user Windows MSI installer after building the native targets. The packaged build
+requires a private, versioned worker runtime staged from pinned dependencies (do not copy a
+developer virtual environment):
 
 ```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\stage-worker-runtime.ps1 `
+  -Destination solution\worker-runtime -SourceDir .
 cmake --build --preset dev --target installer-windows
 # or directly from a configured checkout:
 powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\build-windows-msi.ps1
@@ -242,13 +258,15 @@ powershell -NoProfile -ExecutionPolicy Bypass -File native\deploy\build-windows-
 
 `package-windows` resolves `windeployqt` from `PATH` or from the Qt kit recorded in the CMake cache
 (`Qt6CoreTools_DIR`, `Qt6_DIR` or `CMAKE_PREFIX_PATH`); if neither is available, run
-`package-windows.ps1` with `-Windeployqt <path>` or add the Qt 6.8.x `bin` directory to `PATH`. The
-MSI is written to `solution\PlaytestDeck-<version>-x64.msi` (or under `build\` when that is the
-build tree), which is gitignored. It installs per-user to `%LOCALAPPDATA%\Programs\Playtest Deck`
-with a Start Menu shortcut and includes `install-mirabox.ps1`, `worker.py` and the deployed Qt
-runtime; uninstall removes installed files and preserves user data. The build script bootstraps WiX
-5.0.2 into ignored `solution\tools\wix5` via `dotnet` when missing and regenerates
-`solution\msi\PlaytestDeck.wxs`.
+`package-windows.ps1` with `-Windeployqt <path>` or add the Qt 6.8.x `bin` directory to `PATH`.
+Packaging checks inputs and refuses unowned destinations before staging in a new build-tree
+directory and swapping the finished output into place. The MSI is written to
+`solution\PlaytestDeck-<version>-x64.msi` (or under `build\` when that is the build tree), which is
+gitignored. It installs per-user to `%LOCALAPPDATA%\Programs\Playtest Deck` with a Start Menu
+shortcut and includes `install-mirabox.ps1`, `worker.py`, the private worker runtime, model
+manifest, speech fixture and the deployed Qt runtime; uninstall removes installed files and
+preserves user data. The build script bootstraps WiX 5.0.2 into ignored `solution\tools\wix5` via
+`dotnet` when missing and regenerates `solution\msi\PlaytestDeck.wxs`.
 
 A Flatpak bundle can be built into the ignored `build/` folder:
 
@@ -292,13 +310,13 @@ schema 3 text/media revisions, retries failed transcriptions and opens session f
 wrappers, icons and `buttons.tsv` with absolute relocatable paths and separate executable/argument
 fields for every configured project under `<native data directory>/mirabox`. Regenerate after moving
 an installation and assign MiraBox **Run program** keys manually (the Bug button now invokes Report
-Bug, not the old spoken bug note). The native app locates the retained `playtest/worker.py` from the
-current working directory, beside the executable, or from the packaged
-`../share/playtest-deck/worker.py` layout; set `PLAYTEST_WORKER` to override it. The packaged layout
-is staged; Linux clean-account G3 verification is accepted known issue KI-3.
-
-`ShortcutManager` reports unavailable/denied/conflicting bindings visibly and the CLI remains usable
-when Wayland denies global shortcuts.
+Bug, not the old spoken bug note). The native app resolves the packaged
+`../share/playtest-deck/worker.py` and installed `worker-runtime` layout; explicitly trusted
+overrides are `PLAYTEST_WORKER_PYTHON`/`PLAYTEST_WORKER` or a configured custom interpreter, and
+unpackaged developer builds need `PLAYTEST_DEVELOPER_MODE=1`. Current-directory script, Python and
+config discovery is not used in production. The packaged layout is staged; Linux clean-account G3
+verification is accepted known issue KI-3. `ShortcutManager` reports unavailable/denied/conflicting
+bindings visibly and the CLI remains usable when Wayland denies global shortcuts.
 
 Run the probe with `--pattern` in a second process to display a deterministic changing target.
 Select a window/display, specify a rectangle in **source pixels**, start sharing and capture with

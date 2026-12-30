@@ -5,6 +5,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <functional>
 
@@ -76,8 +77,19 @@ namespace deck
 		QString localDay() const;
 
 		CommandResult execute(const Command& command);
+		CommandResult createProject(const ProjectConfig& project);
+		CommandResult updateProject(const ProjectConfig& project, bool clearBoundary = false);
+		CommandResult removeProject(const QString& id);
+		CommandResult importLegacyConfiguration(const QString& legacyFile);
+		void setProjectDialogOpen(bool open);
+		bool isProjectDialogOpen() const;
 		void resumePendingWork();
-		void shutdown();
+		void beginShutdown();
+		void cancelShutdown();
+		bool isShuttingDown() const;
+		bool shutdown(int timeoutMs = 15000);
+		bool retrySavePending() const;
+		bool retrySave();
 
 		void completeGit(const QString& jobId, const GitSnapshotResult& result);
 		void completeCapture(const QString& jobId, const QImage& image, const QString& error);
@@ -128,6 +140,7 @@ namespace deck
 		void visibilityRequested(bool show);
 		void stateChanged();
 		void activeSessionChanged();
+		void projectsChanged();
 		void observationAdded(const QString& sessionKey, const QString& observationId);
 		void observationUpdated(const QString& sessionKey, const QString& observationId);
 		void draftDialogRequested(const QString& sessionKey, const QString& draftId);
@@ -159,8 +172,10 @@ namespace deck
 		QString nextJobId(SessionState& session);
 		qint64 nextSequence(SessionState& session);
 		PendingJob& addJob(SessionState& session, JobKind kind);
-		bool save(SessionState& session);
-		void maybeFinalize(SessionState& session);
+		bool save(SessionState& session, QString* errorOut = nullptr);
+		bool saveCandidate(const SessionState& candidate, QString* errorOut = nullptr);
+		void reportSaveFailure(const QString& error);
+		void maybeFinalize(SessionState& session, bool manualRetry = false);
 		void notify(const QString& text, const QString& kind);
 		void emitObservationUpdated(const SessionState& session, const QString& observationId);
 		void stopActiveRecording(SessionState& session);
@@ -198,6 +213,7 @@ namespace deck
 			int height
 		);
 		QString projectPrompt(const SessionState& session) const;
+		QString projectDependency(const QString& projectId, bool removing) const;
 		QJsonObject describeFeedEntry(const Observation& observation) const;
 
 		CommandResult startSession(const Command& command);
@@ -218,8 +234,10 @@ namespace deck
 		findOpenDraft(const SessionState& session, const QString& draftId = {}) const;
 		void startNoteSegment(SessionState& session, Observation& observation, bool resumed);
 		void stopDraftTake(SessionState& session, BugDraft& draft);
-		void maybeCommitSavingDraft(SessionState& session, BugDraft& draft);
-		void commitDraft(SessionState& session, BugDraft& draft);
+		bool
+		maybeCommitSavingDraft(SessionState& session, BugDraft& draft, QString* errorOut = nullptr);
+		bool
+		commitDraft(SessionState& session, const QString& draftId, QString* errorOut = nullptr);
 		void cleanupDraftMedia(const SessionState& session, const BugDraft& draft);
 		bool draftHasPendingTakes(const BugDraft& draft) const;
 		QString draftFieldText(const BugDraft& draft, const QString& fieldId) const;
@@ -241,6 +259,9 @@ namespace deck
 		QString m_suspendedObservationId;
 		bool m_suspendedExpectsRecording = false;
 		bool m_interactiveSelection = false;
+		bool m_shuttingDown = false;
+		bool m_projectDialogOpen = false;
+		QSet<QString> m_finalizeRetryKeys;
 	};
 } // namespace deck
 

@@ -1,3 +1,4 @@
+#include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
@@ -6,8 +7,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPlainTextEdit>
-#include <QProcess>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QToolButton>
 #include <QVBoxLayout>
 
 #include "../audio/audiorecorder.hpp"
@@ -17,22 +19,31 @@
 
 DiagnosticsDialog::DiagnosticsDialog(
 	deck::ProjectStore* projects,
+	deck::SpeechSetupController* speechSetup,
 	std::function<QString()> startupStatus,
 	std::function<bool(bool, QString*)> startupToggle,
 	QWidget* parent
 )
-	: QDialog(parent), m_projects(projects), m_startupStatus(std::move(startupStatus)),
-	  m_startupToggle(std::move(startupToggle))
+	: QDialog(parent), m_projects(projects), m_speechSetup(speechSetup),
+	  m_startupStatus(std::move(startupStatus)), m_startupToggle(std::move(startupToggle))
 {
 	setWindowTitle(QStringLiteral("Playtest Deck diagnostics"));
-	resize(780, 640);
-	auto* layout = new QVBoxLayout(this);
+	resize(780, 620);
+	setMinimumSize(560, 420);
+	auto* outer = new QVBoxLayout(this);
+	auto* scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	auto* content = new QWidget;
+	auto* layout = new QVBoxLayout(content);
 	auto* form = new QFormLayout;
 	m_config = new QLabel;
 	m_config->setWordWrap(true);
 	m_worker = new QLabel;
 	m_worker->setWordWrap(true);
-	m_workerResult = new QLabel(QStringLiteral("Worker not checked"));
+	m_workerResult = new QLabel(QStringLiteral("Offline verification not run"));
+	m_workerResult->setObjectName(QStringLiteral("diagnosticsWorkerResult"));
+	m_workerResult->setWordWrap(true);
 	m_devices = new QLabel;
 	m_devices->setWordWrap(true);
 	m_capture = new QLabel;
@@ -42,142 +53,139 @@ DiagnosticsDialog::DiagnosticsDialog(
 	m_startup = new QLabel;
 	m_startup->setWordWrap(true);
 	form->addRow(QStringLiteral("Configuration"), m_config);
-	form->addRow(QStringLiteral("Worker"), m_worker);
-	form->addRow(QStringLiteral("Worker check"), m_workerResult);
+	form->addRow(QStringLiteral("Local transcription"), m_worker);
+	form->addRow(QStringLiteral("Offline verification"), m_workerResult);
 	form->addRow(QStringLiteral("Microphones"), m_devices);
-	form->addRow(QStringLiteral("Capture / portal"), m_capture);
+	form->addRow(QStringLiteral("Capture"), m_capture);
 	form->addRow(QStringLiteral("MiraBox launchers"), m_launchers);
 	form->addRow(QStringLiteral("Startup"), m_startup);
 	layout->addLayout(form);
 	auto* buttons = new QHBoxLayout;
-	m_check = new QPushButton(QStringLiteral("Check worker offline"));
+	m_check = new QPushButton(QStringLiteral("Verify offline"));
+	m_check->setObjectName(QStringLiteral("diagnosticsVerifyOffline"));
+	m_check->setEnabled(m_speechSetup != nullptr);
 	buttons->addWidget(m_check);
 	auto* launchers = new QPushButton(QStringLiteral("Generate MiraBox launchers"));
+	launchers->setObjectName(QStringLiteral("diagnosticsGenerateLaunchers"));
 	buttons->addWidget(launchers);
 	auto* enable = new QPushButton(QStringLiteral("Enable startup"));
-	auto* disable = new QPushButton(QStringLiteral("Disable startup"));
 	buttons->addWidget(enable);
+	auto* disable = new QPushButton(QStringLiteral("Disable startup"));
 	buttons->addWidget(disable);
 	buttons->addStretch(1);
 	layout->addLayout(buttons);
-	layout->addWidget(
-		new QLabel(QStringLiteral("Reproducible worker setup (no automatic model download)"))
-	);
-	m_setup = new QPlainTextEdit;
-	m_setup->setReadOnly(true);
-	m_setup->setMaximumHeight(150);
-	layout->addWidget(m_setup);
+	auto* detailsRow = new QHBoxLayout;
+	m_detailsToggle = new QToolButton;
+	m_detailsToggle->setObjectName(QStringLiteral("diagnosticsDetailsToggle"));
+	m_detailsToggle->setText(QStringLiteral("Show technical details"));
+	m_detailsToggle->setCheckable(true);
+	m_detailsToggle->setChecked(false);
+	m_detailsToggle->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+	m_detailsToggle->setArrowType(Qt::RightArrow);
+	detailsRow->addWidget(m_detailsToggle);
+	detailsRow->addStretch(1);
+	m_copy = new QPushButton(QStringLiteral("Copy details"));
+	m_copy->setObjectName(QStringLiteral("diagnosticsCopyDetails"));
+	detailsRow->addWidget(m_copy);
+	layout->addLayout(detailsRow);
+	m_details = new QPlainTextEdit;
+	m_details->setObjectName(QStringLiteral("diagnosticsTechnicalDetails"));
+	m_details->setReadOnly(true);
+	m_details->setVisible(false);
+	m_details->setMinimumHeight(160);
+	layout->addWidget(m_details);
+	layout->addStretch(1);
+	scroll->setWidget(content);
+	outer->addWidget(scroll, 1);
+	auto* closeRow = new QHBoxLayout;
+	closeRow->addStretch(1);
+	auto* close = new QPushButton(QStringLiteral("Close"));
+	closeRow->addWidget(close);
+	outer->addLayout(closeRow);
+
 	connect(m_check, &QPushButton::clicked, this, &DiagnosticsDialog::checkWorker);
 	connect(launchers, &QPushButton::clicked, this, &DiagnosticsDialog::generateLaunchers);
 	connect(enable, &QPushButton::clicked, this, &DiagnosticsDialog::enableStartup);
 	connect(disable, &QPushButton::clicked, this, &DiagnosticsDialog::disableStartup);
-	m_process = new QProcess(this);
-	m_process->setProcessChannelMode(QProcess::MergedChannels);
+	connect(close, &QPushButton::clicked, this, &QDialog::accept);
+	connect(m_copy, &QPushButton::clicked, this, &DiagnosticsDialog::copyDetails);
 	connect(
-		m_process,
-		qOverload<int, QProcess::ExitStatus>(&QProcess::finished),
+		m_detailsToggle,
+		&QToolButton::toggled,
 		this,
-		[this](int exitCode, QProcess::ExitStatus)
+		[this](bool shown)
 		{
-			m_check->setEnabled(true);
-			const QString output = QString::fromUtf8(m_process->readAll()).trimmed();
-			m_workerResult->setText(
-				exitCode == 0 ? QStringLiteral("Worker dependencies available: ") + output
-							  : QStringLiteral("Worker check failed: ") + output
+			m_details->setVisible(shown);
+			m_detailsToggle->setArrowType(shown ? Qt::DownArrow : Qt::RightArrow);
+			m_detailsToggle->setText(
+				shown ? QStringLiteral("Hide technical details")
+					  : QStringLiteral("Show technical details")
 			);
 		}
 	);
-	connect(
-		m_process,
-		&QProcess::errorOccurred,
-		this,
-		[this](QProcess::ProcessError)
-		{
-			m_check->setEnabled(true);
-			m_workerResult->setText(
-				QStringLiteral("Cannot start worker check: ") + m_process->errorString()
-			);
-		}
-	);
-	refresh();
-}
-
-QString DiagnosticsDialog::workerScriptPath() const
-{
-	return deck::WorkerAdapter::resolveScriptPath(
-		QCoreApplication::applicationDirPath(), QDir::currentPath()
-	);
-}
-
-QString DiagnosticsDialog::setupCommand() const
-{
-	const QString script = workerScriptPath();
-	const QString requirements =
-		QFileInfo(script).absoluteDir().filePath(QStringLiteral("requirements.txt"));
-	const QString python = m_projects->whisper().m_python;
-	QString venvDirectory = deck::ProjectStore::defaultWorkerVenvDirectory();
-	const QFileInfo pythonInfo(python);
-	if (pythonInfo.isAbsolute())
+	if (m_speechSetup)
 	{
-		const QString pythonDirectory = pythonInfo.absolutePath();
-		const QString directoryName = QFileInfo(pythonDirectory).fileName();
-		if (directoryName.compare(QStringLiteral("Scripts"), Qt::CaseInsensitive) == 0 ||
-			directoryName == QStringLiteral("bin"))
-		{
-			venvDirectory = QFileInfo(pythonDirectory).absolutePath();
-		}
-	}
-#ifdef Q_OS_WIN
-	const QString basePython = QStringLiteral("py -3.12");
-	const QString venvPython = QDir(venvDirectory).filePath(QStringLiteral("Scripts/python.exe"));
-#else
-	const QString basePython = QStringLiteral("python3");
-	const QString venvPython = QDir(venvDirectory).filePath(QStringLiteral("bin/python"));
-#endif
-	const auto quoted = [](const QString& path)
-	{
-		return QStringLiteral("\"") + QDir::toNativeSeparators(path) + QStringLiteral("\"");
-	};
-	return QStringLiteral("%1 -m venv %2\n"
-						  "%3 -m pip install -r %4\n"
-						  "# Explicit model download (separate opt-in action):\n"
-						  "# %3 %5 --download --model %6\n")
-		.arg(
-			basePython,
-			quoted(venvDirectory),
-			quoted(venvPython),
-			quoted(requirements),
-			quoted(script),
-			m_projects->whisper().m_model
+		connect(
+			m_speechSetup,
+			&deck::SpeechSetupController::stateChanged,
+			this,
+			&DiagnosticsDialog::refresh
 		);
+		connect(
+			m_speechSetup,
+			&deck::SpeechSetupController::probeFinished,
+			this,
+			[this](bool ok, const QString& error, const QString& details)
+			{
+				m_workerResult->setText(
+					ok ? QStringLiteral("Offline verification passed: model loaded and speech "
+										"fixture decoded")
+					   : QStringLiteral("Offline verification failed: ") + error +
+							(details.isEmpty()
+								 ? QString()
+								 : QStringLiteral(" (") + details + QStringLiteral(")"))
+				);
+				refresh();
+			}
+		);
+	}
+	refresh();
 }
 
 void DiagnosticsDialog::refresh()
 {
-	m_config->setText(QStringLiteral("Config: %1\nNative sessions: %2\nLegacy read-only output: %3")
-						  .arg(
-							  m_projects->configPath(),
-							  m_projects->outputDirectory(),
-							  m_projects->legacyOutputDirectory().isEmpty()
-								  ? QStringLiteral("(none)")
-								  : m_projects->legacyOutputDirectory()
-						  ));
-	const QString script = workerScriptPath();
-	m_worker->setText(QStringLiteral("Python: %1\nScript: %2 (%3)\nModel: %4 · device: %5 · "
-									 "compute: %6 · threads: %7 · language: %8\n"
-									 "Offline environment: HF_HUB_OFFLINE=%9")
-						  .arg(
-							  m_projects->whisper().m_python,
-							  script,
-							  QFileInfo::exists(script) ? QStringLiteral("present")
-														: QStringLiteral("missing"),
-							  m_projects->whisper().m_model,
-							  m_projects->whisper().m_device,
-							  m_projects->whisper().m_computeType,
-							  QString::number(m_projects->whisper().m_cpuThreads),
-							  m_projects->whisper().m_language,
-							  qEnvironmentVariable("HF_HUB_OFFLINE", QStringLiteral("unset"))
-						  ));
+	const QString outputName = QFileInfo(m_projects->outputDirectory()).fileName();
+	m_config->setText(
+		QStringLiteral("Configuration loaded · native output folder: %1 · legacy read-only: %2")
+			.arg(
+				outputName.isEmpty() ? QStringLiteral("(default)") : outputName,
+				m_projects->legacyOutputDirectory().isEmpty() ? QStringLiteral("none")
+															  : QStringLiteral("present")
+			)
+	);
+	if (m_speechSetup)
+	{
+		const deck::SpeechRuntime runtime = m_speechSetup->runtime();
+		m_worker->setText(
+			QStringLiteral("State: %1\n%2\nModel: %3 · device: %4 · compute: %5 · language: %6")
+				.arg(
+					m_speechSetup->stateName(),
+					m_speechSetup->redactedDetails(),
+					m_projects->whisper().m_model,
+					m_projects->whisper().m_device,
+					m_projects->whisper().m_computeType,
+					m_projects->whisper().m_language
+				)
+		);
+		m_check->setEnabled(
+			!m_speechSetup->isVerifying() && !m_speechSetup->isInstalling() && runtime.isValid()
+		);
+	}
+	else
+	{
+		m_worker->setText(QStringLiteral("Local transcription setup controller is unavailable"));
+		m_check->setEnabled(false);
+	}
 	QStringList devices;
 	for (const auto& device : deck::AudioRecorder::inputDevices())
 	{
@@ -193,30 +201,20 @@ void DiagnosticsDialog::refresh()
 		(configured.isEmpty() ? QStringLiteral("system default") : configured)
 	);
 	const QString platform = QGuiApplication::platformName();
-	QString captureText = QStringLiteral("Platform: %1 · Capture backend: ").arg(platform);
 #ifdef Q_OS_WIN
-	captureText += QStringLiteral(
-		"Windows Graphics Capture (automated generated-target matrix recorded; manual OS "
-		"consent/indicator, exclusive-game and mixed-DPI checks remain pending)."
-	);
+	const QString backend = QStringLiteral("Windows Graphics Capture");
 #else
-	if (platform.startsWith(QStringLiteral("wayland")))
-	{
-		captureText += QStringLiteral(
-			"Wayland portal prototype is restricted by gate G2; no window/portal production "
-			"capture is advertised until source identity, freshness, permission and boundary "
-			"evidence is recorded."
-		);
-	}
-	else
-	{
-		captureText += QStringLiteral(
-			"Qt display/window capture remains non-qualified; use only where verified and keep "
-			"explicit release."
-		);
-	}
+	const QString backend = platform.startsWith(QStringLiteral("wayland"))
+		? QStringLiteral("Wayland production capture disabled by G2")
+		: QStringLiteral("legacy display capture (limited)");
 #endif
-	m_capture->setText(captureText);
+	m_capture->setText(
+		QStringLiteral(
+			"Platform: %1 · backend: %2\nSupport matrix and accepted gaps: "
+			"docs/capture-matrix.md and KNOWN-ISSUES.md. Unverified checks are not passed."
+		)
+			.arg(platform, backend)
+	);
 	if (m_startupStatus)
 	{
 		const QString status = m_startupStatus();
@@ -238,39 +236,110 @@ void DiagnosticsDialog::refresh()
 	{
 		m_startup->setText(QStringLiteral("Startup status unavailable"));
 	}
-	m_setup->setPlainText(setupCommand());
+	updateTechnicalDetails();
+}
+
+QString DiagnosticsDialog::technicalDetails() const
+{
+	QStringList lines;
+	lines.append(QStringLiteral("Configuration:") + QLatin1Char('\n') + m_projects->configPath());
+	lines.append(QStringLiteral("Native sessions: ") + m_projects->outputDirectory());
+	lines.append(
+		QStringLiteral("Legacy output (read-only): ") +
+		(m_projects->legacyOutputDirectory().isEmpty() ? QStringLiteral("(none)")
+													   : m_projects->legacyOutputDirectory())
+	);
+	if (m_speechSetup)
+	{
+		const deck::SpeechRuntime runtime = m_speechSetup->runtime();
+		lines.append(
+			QStringLiteral("Worker runtime state: ") + runtime.stateName() + QLatin1Char('\n') +
+			runtime.describe()
+		);
+		lines.append(
+			QStringLiteral("Probe invocation: --mode probe --model %1 --device %2 --compute-type "
+						   "%3 --cpu-threads %4 --language %5")
+				.arg(
+					m_speechSetup->resolvedModelPath().isEmpty()
+						? QStringLiteral("(model not installed)")
+						: m_speechSetup->resolvedModelPath(),
+					m_projects->whisper().m_device,
+					m_projects->whisper().m_computeType,
+					QString::number(m_projects->whisper().m_cpuThreads),
+					m_projects->whisper().m_language
+				)
+		);
+		lines.append(
+			QStringLiteral("Redacted details:") + QLatin1Char('\n') +
+			m_speechSetup->redactedDetails()
+		);
+	}
+	else
+	{
+		lines.append(QStringLiteral("Local transcription setup controller unavailable"));
+	}
+	QString text = lines.join(QStringLiteral("\n\n"));
+	auto replacePath = [&text](const QString& path, const QString& placeholder)
+	{
+		if (path.isEmpty())
+		{
+			return;
+		}
+		text.replace(
+			QDir::toNativeSeparators(QDir::cleanPath(path)), placeholder, Qt::CaseInsensitive
+		);
+		text.replace(QDir::cleanPath(path), placeholder, Qt::CaseInsensitive);
+	};
+	replacePath(QDir::homePath(), QStringLiteral("%USERPROFILE%"));
+	replacePath(QCoreApplication::applicationDirPath(), QStringLiteral("<install>"));
+	replacePath(QDir::tempPath(), QStringLiteral("<temp>"));
+	return text;
+}
+
+void DiagnosticsDialog::updateTechnicalDetails()
+{
+	m_details->setPlainText(technicalDetails());
+}
+
+void DiagnosticsDialog::copyDetails()
+{
+	if (QClipboard* clipboard = QGuiApplication::clipboard())
+	{
+		clipboard->setText(technicalDetails());
+	}
 }
 
 void DiagnosticsDialog::checkWorker()
 {
-	const QString script = workerScriptPath();
-	if (!QFileInfo::exists(script))
+	if (!m_speechSetup)
 	{
-		m_workerResult->setText(QStringLiteral("Worker script is missing: ") + script);
+		m_workerResult->setText(QStringLiteral("Local transcription setup controller is unavailable"
+		));
 		return;
 	}
-	const QString python = m_projects->whisper().m_python;
-	const QFileInfo pythonInfo(python);
-	if (pythonInfo.isAbsolute() && !pythonInfo.exists())
+	m_workerResult->setText(QStringLiteral("Verifying model and bundled speech fixture offline…"));
+	if (!m_speechSetup->verifyOffline())
 	{
-		m_workerResult->setText(
-			QStringLiteral("Worker Python is missing: ") + QDir::toNativeSeparators(python) +
-			QStringLiteral("\nRun the setup commands below.")
-		);
-		return;
+		if (m_speechSetup->state() == deck::SpeechSetupController::State::WorkerMissing)
+		{
+			m_workerResult->setText(
+				QStringLiteral("Worker missing or incompatible: ") + m_speechSetup->details()
+			);
+		}
+		else if (m_speechSetup->modelStatus().m_state == deck::SpeechModelStatus::State::Missing)
+		{
+			m_workerResult->setText(
+				QStringLiteral("Model is not installed. Install local transcription from Settings.")
+			);
+		}
+		else
+		{
+			m_workerResult->setText(
+				QStringLiteral("Offline verification could not start: ") + m_speechSetup->details()
+			);
+		}
+		refresh();
 	}
-	m_check->setEnabled(false);
-	m_workerResult->setText(QStringLiteral("Checking worker offline…"));
-	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-	environment.insert(QStringLiteral("HF_HUB_OFFLINE"), QStringLiteral("1"));
-	m_process->setProcessEnvironment(environment);
-	m_process->start(
-		python,
-		{QStringLiteral("-c"),
-		 QStringLiteral(
-			 "import faster_whisper, av; print('faster-whisper ' + faster_whisper.__version__)"
-		 )}
-	);
 }
 
 void DiagnosticsDialog::generateLaunchers()

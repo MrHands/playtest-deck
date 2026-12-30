@@ -1,6 +1,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -8,6 +9,7 @@
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QToolButton>
 #include <QUuid>
 
 #include "diagnosticsdialog.hpp"
@@ -178,7 +180,7 @@ void InstanceTest::diagnosticsDialogGeneratesLaunchersForAllProjects()
 	QString error;
 	QVERIFY2(projects.load(configPath, &error), qPrintable(error));
 
-	DiagnosticsDialog dialog(&projects, {}, {}, nullptr);
+	DiagnosticsDialog dialog(&projects, nullptr, {}, {}, nullptr);
 	dialog.generateLaunchers();
 	const QDir output(QDir(projects.dataDirectory()).filePath(QStringLiteral("mirabox")));
 	QVERIFY(QFileInfo::exists(output.filePath(QStringLiteral("start-demo.sh"))));
@@ -239,26 +241,23 @@ void InstanceTest::diagnosticsSetupUsesInstalledWorkerLayout()
 {
 	QTemporaryDir temporary;
 	QVERIFY(temporary.isValid());
-	const QString venvDirectory = QDir(temporary.path()).filePath(QStringLiteral("worker venv"));
-#ifdef Q_OS_WIN
-	const QString python = QDir(venvDirectory).filePath(QStringLiteral("Scripts/python.exe"));
-#else
-	const QString python = QDir(venvDirectory).filePath(QStringLiteral("bin/python"));
-#endif
+	const QDir root(temporary.path());
 	QJsonObject project;
 	project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
 	QJsonObject projects;
 	projects.insert(QStringLiteral("demo"), project);
-	QJsonObject whisper;
-	whisper.insert(QStringLiteral("python"), python);
 	QJsonObject recording;
 	recording.insert(QStringLiteral("maxSeconds"), 30);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("model"), QStringLiteral("small"));
+	whisper.insert(QStringLiteral("device"), QStringLiteral("cpu"));
+	whisper.insert(QStringLiteral("computeType"), QStringLiteral("int8"));
 	QJsonObject config;
 	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
 	config.insert(QStringLiteral("projects"), projects);
 	config.insert(QStringLiteral("recording"), recording);
 	config.insert(QStringLiteral("whisper"), whisper);
-	const QString configPath = QDir(temporary.path()).filePath(QStringLiteral("config.json"));
+	const QString configPath = root.filePath(QStringLiteral("config.json"));
 	QFile file(configPath);
 	QVERIFY(file.open(QIODevice::WriteOnly));
 	file.write(QJsonDocument(config).toJson());
@@ -267,19 +266,88 @@ void InstanceTest::diagnosticsSetupUsesInstalledWorkerLayout()
 	QString error;
 	QVERIFY2(store.load(configPath, &error), qPrintable(error));
 
-	DiagnosticsDialog dialog(&store, {}, {}, nullptr);
-	QPlainTextEdit* setup = nullptr;
-	for (QPlainTextEdit* edit : dialog.findChildren<QPlainTextEdit*>())
+	const QString appDir = root.filePath(QStringLiteral("app/bin"));
+	const QString runtimeRoot =
+		root.filePath(QStringLiteral("app/share/playtest-deck/worker-runtime"));
+	QDir().mkpath(runtimeRoot);
+	const auto writeFile = [](const QString& path, const QByteArray& bytes)
 	{
-		setup = edit;
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QFile output(path);
+		QVERIFY(output.open(QIODevice::WriteOnly));
+		output.write(bytes);
+	};
+	writeFile(
+		QDir(runtimeRoot)
+			.filePath(
+#ifdef Q_OS_WIN
+				QStringLiteral("python.exe")
+#else
+				QStringLiteral("bin/python")
+#endif
+			),
+		"stub"
+	);
+	writeFile(QDir(runtimeRoot).filePath(QStringLiteral("worker.py")), "worker");
+	writeFile(
+		QDir(runtimeRoot).filePath(QStringLiteral("runtime.json")),
+		QByteArrayLiteral("{\"version\":\"test-1\"}")
+	);
+	QJsonObject modelFile;
+	modelFile.insert(QStringLiteral("path"), QStringLiteral("model.bin"));
+	modelFile.insert(QStringLiteral("url"), QStringLiteral("file:///missing/model.bin"));
+	modelFile.insert(QStringLiteral("size"), 1);
+	modelFile.insert(
+		QStringLiteral("sha256"),
+		QStringLiteral("0000000000000000000000000000000000000000000000000000000000000000")
+	);
+	QJsonObject model;
+	model.insert(QStringLiteral("id"), QStringLiteral("small"));
+	model.insert(QStringLiteral("displayName"), QStringLiteral("Tiny"));
+	model.insert(QStringLiteral("revision"), QStringLiteral("rev-1"));
+	model.insert(QStringLiteral("files"), QJsonArray{modelFile});
+	QJsonObject manifest;
+	manifest.insert(QStringLiteral("format"), QStringLiteral("playtest-deck-model-manifest"));
+	manifest.insert(QStringLiteral("version"), 1);
+	manifest.insert(QStringLiteral("models"), QJsonArray{model});
+	const QString manifestPath = root.filePath(QStringLiteral("model-manifest.json"));
+	writeFile(manifestPath, QJsonDocument(manifest).toJson());
+	deck::SpeechModelManager modelManager(
+		root.filePath(QStringLiteral("model cache")), manifestPath
+	);
+	deck::SpeechSetupController setup(&store, &modelManager);
+	setup.setApplicationDirectory(appDir);
+	setup.setWorkingDirectory(root.filePath(QStringLiteral("unrelated working directory")));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::RuntimeReadyModelAbsent);
+
+	DiagnosticsDialog dialog(&store, &setup, {}, {}, nullptr);
+	QString workerText;
+	for (QLabel* label : dialog.findChildren<QLabel*>())
+	{
+		if (label->text().contains(QStringLiteral("State: model-absent")))
+		{
+			workerText = label->text();
+		}
 	}
-	QVERIFY(setup);
-	const QString text = setup->toPlainText();
-	QVERIFY(text.contains(QStringLiteral("-m venv")));
-	QVERIFY(text.contains(QDir::toNativeSeparators(venvDirectory)));
-	QVERIFY(text.contains(QStringLiteral("requirements.txt")));
-	QVERIFY(text.contains(QStringLiteral("worker.py")));
-	QVERIFY(!text.startsWith(QStringLiteral("\"") + QDir::toNativeSeparators(python)));
+	QVERIFY2(
+		workerText.contains(QStringLiteral("installed runtime test-1")), qPrintable(workerText)
+	);
+	QVERIFY(!workerText.contains(QStringLiteral("-m venv")));
+	QPlainTextEdit* details =
+		dialog.findChild<QPlainTextEdit*>(QStringLiteral("diagnosticsTechnicalDetails"));
+	QVERIFY(details);
+	QVERIFY(details->isHidden());
+	QToolButton* toggle =
+		dialog.findChild<QToolButton*>(QStringLiteral("diagnosticsDetailsToggle"));
+	QVERIFY(toggle);
+	toggle->setChecked(true);
+	QVERIFY(!details->isHidden());
+	QVERIFY(details->toPlainText().contains(QStringLiteral("Probe invocation")));
+	QVERIFY(!details->toPlainText().contains(QStringLiteral("-m venv")));
+	QLabel* workerResult = dialog.findChild<QLabel*>(QStringLiteral("diagnosticsWorkerResult"));
+	QVERIFY(workerResult);
+	dialog.checkWorker();
+	QVERIFY(workerResult->text().contains(QStringLiteral("not installed")));
 }
 
 QTEST_MAIN(InstanceTest)

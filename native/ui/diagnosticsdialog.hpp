@@ -4,13 +4,14 @@
 #include <QString>
 #include <functional>
 
+#include "../audio/speechsetup.hpp"
 #include "../storage/projectstore.hpp"
 
 class QLabel;
 class QPlainTextEdit;
-class QProcess;
 class QPushButton;
-class QTextBrowser;
+class QScrollArea;
+class QToolButton;
 
 class DiagnosticsDialog : public QDialog
 {
@@ -18,6 +19,7 @@ class DiagnosticsDialog : public QDialog
 public:
 	DiagnosticsDialog(
 		deck::ProjectStore* projects,
+		deck::SpeechSetupController* speechSetup,
 		std::function<QString()> startupStatus,
 		std::function<bool(bool, QString*)> startupToggle,
 		QWidget* parent = nullptr
@@ -31,10 +33,12 @@ public slots:
 	void disableStartup();
 
 private:
-	QString workerScriptPath() const;
-	QString setupCommand() const;
+	void updateTechnicalDetails();
+	void copyDetails();
+	QString technicalDetails() const;
 
 	deck::ProjectStore* m_projects;
+	deck::SpeechSetupController* m_speechSetup;
 	std::function<QString()> m_startupStatus;
 	std::function<bool(bool, QString*)> m_startupToggle;
 	QLabel* m_config;
@@ -44,7 +48,8 @@ private:
 	QLabel* m_capture;
 	QLabel* m_launchers;
 	QLabel* m_startup;
-	QPlainTextEdit* m_setup;
+	QPlainTextEdit* m_details;
+	QToolButton* m_detailsToggle;
 	QPushButton* m_check;
-	QProcess* m_process;
+	QPushButton* m_copy;
 };

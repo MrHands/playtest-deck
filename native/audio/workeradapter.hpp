@@ -33,6 +33,17 @@ namespace deck
 
 		static QString
 		resolveScriptPath(const QString& applicationDirectory, const QString& workingDirectory);
+		static QStringList workerArguments(
+			const WorkerOptions& options,
+			const QString& mode = QString(),
+			const QString& fixturePath = QString(),
+			const QString& expectedText = QString()
+		);
+		static QStringList runtimeArguments(
+			const WorkerOptions& options,
+			const QString& mode,
+			const QString& fixturePath = QString()
+		);
 		void setOptions(const WorkerOptions& options);
 		const WorkerOptions& options() const;
 		bool isBusy() const;

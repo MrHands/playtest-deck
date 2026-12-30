@@ -5,6 +5,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QGridLayout>
@@ -20,16 +21,22 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QTextBrowser>
 #include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
 #include <algorithm>
 
+#include "../audio/speechsetup.hpp"
 #include "../storage/reportexporter.hpp"
 #include "mainwindow.hpp"
+#include "projecteditordialog.hpp"
+#include "projectmanagerdialog.hpp"
 #include "reviewwindow.hpp"
+#include "speechsettingswidget.hpp"
 
 namespace
 {
@@ -165,7 +172,11 @@ MainWindow::MainWindow(
 	projectRow->addWidget(new QLabel(QStringLiteral("Project:")));
 	m_projectCombo = new QComboBox;
 	m_projectCombo->setMinimumWidth(260);
+	m_projectCombo->setObjectName(QStringLiteral("projectSelector"));
 	projectRow->addWidget(m_projectCombo);
+	m_manageProjectsButton = new QPushButton(QStringLiteral("Manage projects…"));
+	m_manageProjectsButton->setObjectName(QStringLiteral("manageProjects"));
+	projectRow->addWidget(m_manageProjectsButton);
 	m_elapsedLabel = new QLabel(QStringLiteral("00:00:00"));
 	m_elapsedLabel->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13pt;"));
 	projectRow->addWidget(m_elapsedLabel);
@@ -177,11 +188,26 @@ MainWindow::MainWindow(
 	projectRow->addWidget(m_pendingLabel);
 	layout->addLayout(projectRow);
 
+	m_emptyState = new QWidget;
+	m_emptyState->setObjectName(QStringLiteral("emptyProjectsState"));
+	auto* emptyRow = new QHBoxLayout(m_emptyState);
+	emptyRow->setContentsMargins(0, 0, 0, 0);
+	emptyRow->addWidget(new QLabel(QStringLiteral("No projects configured yet.")));
+	m_createFirstProjectButton = new QPushButton(QStringLiteral("Create your first project"));
+	m_createFirstProjectButton->setObjectName(QStringLiteral("createFirstProject"));
+	emptyRow->addWidget(m_createFirstProjectButton);
+	m_importConfigButton = new QPushButton(QStringLiteral("Import existing configuration…"));
+	m_importConfigButton->setObjectName(QStringLiteral("importExistingConfig"));
+	emptyRow->addWidget(m_importConfigButton);
+	emptyRow->addStretch(1);
+	layout->addWidget(m_emptyState);
+
 	auto* keysLayout = new QGridLayout;
 	keysLayout->setSpacing(10);
 	m_startButton = makeDeckButton(
 		QStringLiteral("Start session"), QStringLiteral("#baff68"), QStringLiteral("▶")
 	);
+	m_startButton->setObjectName(QStringLiteral("startSession"));
 	m_noteButton = makeDeckButton(
 		QStringLiteral("Record note"), QStringLiteral("#ff839a"), QStringLiteral("●")
 	);
@@ -220,6 +246,7 @@ MainWindow::MainWindow(
 	m_hideButton = new QPushButton(QStringLiteral("Hide to tray"));
 	m_settingsButton = new QPushButton(QStringLiteral("Settings"));
 	auto* review = new QPushButton(QStringLiteral("Review sessions"));
+	review->setObjectName(QStringLiteral("reviewSessions"));
 	auto* diagnostics = new QPushButton(QStringLiteral("Diagnostics"));
 	auto* quit = new QPushButton(QStringLiteral("Quit"));
 	tools->addWidget(m_hideButton);
@@ -253,7 +280,23 @@ MainWindow::MainWindow(
 	m_noticeLabel = new QLabel;
 	m_noticeLabel->setWordWrap(true);
 	m_noticeLabel->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
-	layout->addWidget(m_noticeLabel);
+	auto* noticeRow = new QHBoxLayout;
+	noticeRow->addWidget(m_noticeLabel, 1);
+	m_retrySaveButton = new QPushButton(QStringLiteral("Retry Save"));
+	m_retrySaveButton->setVisible(false);
+	noticeRow->addWidget(m_retrySaveButton);
+	layout->addLayout(noticeRow);
+	connect(
+		m_retrySaveButton,
+		&QPushButton::clicked,
+		this,
+		[this]()
+		{
+			deck::Command command;
+			command.m_type = deck::CommandType::RetrySave;
+			execute(command);
+		}
+	);
 
 	auto* content = new QHBoxLayout;
 	auto* feedColumn = new QVBoxLayout;
@@ -292,9 +335,38 @@ MainWindow::MainWindow(
 	connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::onSettings);
 	connect(quit, &QPushButton::clicked, this, &MainWindow::onQuit);
 	connect(m_history, &QListWidget::itemSelectionChanged, this, &MainWindow::onHistorySelected);
+	connect(m_manageProjectsButton, &QPushButton::clicked, this, &MainWindow::openManageProjects);
+	connect(
+		m_createFirstProjectButton, &QPushButton::clicked, this, &MainWindow::openCreateProject
+	);
+	connect(
+		m_importConfigButton, &QPushButton::clicked, this, &MainWindow::openImportConfiguration
+	);
+	connect(
+		m_projectCombo,
+		qOverload<int>(&QComboBox::currentIndexChanged),
+		this,
+		[this](int)
+		{
+			const QString selected = m_projectCombo->currentData().toString();
+			QSettings settings;
+			if (selected.isEmpty())
+			{
+				settings.remove(QStringLiteral("lastProjectId"));
+			}
+			else
+			{
+				settings.setValue(QStringLiteral("lastProjectId"), selected);
+			}
+			refresh();
+		}
+	);
 	connect(m_controller, &deck::SessionController::stateChanged, this, &MainWindow::refresh);
 	connect(
 		m_controller, &deck::SessionController::activeSessionChanged, this, &MainWindow::refresh
+	);
+	connect(
+		m_controller, &deck::SessionController::projectsChanged, this, &MainWindow::reloadProjects
 	);
 	connect(
 		m_controller,
@@ -324,15 +396,11 @@ MainWindow::MainWindow(
 			updateHistory();
 		}
 	);
-	for (const auto& project : m_projects->projects())
-	{
-		m_projectCombo->addItem(project.m_label, project.m_id);
-	}
 	auto* timer = new QTimer(this);
 	timer->setInterval(500);
 	connect(timer, &QTimer::timeout, this, &MainWindow::updateState);
 	timer->start();
-	refresh();
+	reloadProjects();
 }
 
 void MainWindow::setCapabilities(bool capture, bool audio, bool draw, bool bug)
@@ -401,7 +469,7 @@ void MainWindow::closeEvent(QCloseEvent* event)
 	}
 }
 
-void MainWindow::execute(const deck::Command& command)
+deck::CommandResult MainWindow::execute(const deck::Command& command)
 {
 	deck::Command request = command;
 	if (request.m_requestId.isEmpty())
@@ -417,6 +485,7 @@ void MainWindow::execute(const deck::Command& command)
 		);
 	}
 	refresh();
+	return result;
 }
 
 QString MainWindow::activeProjectId() const
@@ -456,20 +525,40 @@ void MainWindow::onEnd()
 
 void MainWindow::onNote()
 {
+	if (!promptSpeechSetupForDictation())
+	{
+		return;
+	}
 	deck::Command command;
 	command.m_type = deck::CommandType::ToggleNote;
 	command.m_kind = deck::ObservationKind::Observation;
 	command.m_project = activeProjectId();
-	execute(command);
+	const auto result = execute(command);
+	if (result.m_accepted && m_speechSetup && !m_speechSetup->canTranscribe())
+	{
+		m_noticeLabel->setText(
+			QStringLiteral("Recording for later transcription; local transcription is not set up.")
+		);
+	}
 }
 
 void MainWindow::onPositive()
 {
+	if (!promptSpeechSetupForDictation())
+	{
+		return;
+	}
 	deck::Command command;
 	command.m_type = deck::CommandType::ToggleNote;
 	command.m_kind = deck::ObservationKind::Positive;
 	command.m_project = activeProjectId();
-	execute(command);
+	const auto result = execute(command);
+	if (result.m_accepted && m_speechSetup && !m_speechSetup->canTranscribe())
+	{
+		m_noticeLabel->setText(
+			QStringLiteral("Recording for later transcription; local transcription is not set up.")
+		);
+	}
 }
 
 void MainWindow::onScreenshot()
@@ -530,11 +619,112 @@ void MainWindow::onSettings()
 	openSettingsDialog();
 }
 
+void MainWindow::reloadProjects()
+{
+	const QString previous = m_projectCombo->currentData().toString();
+	QSettings settings;
+	QString preferred = previous;
+	if (preferred.isEmpty())
+	{
+		preferred = settings.value(QStringLiteral("lastProjectId")).toString();
+	}
+	QMap<QString, int> labelCounts;
+	for (const auto& project : m_projects->projects())
+	{
+		labelCounts[project.m_label] += 1;
+	}
+	{
+		const QSignalBlocker blocker(m_projectCombo);
+		m_projectCombo->clear();
+		for (const auto& project : m_projects->projects())
+		{
+			const QString label = labelCounts.value(project.m_label) > 1
+				? project.m_label + QStringLiteral(" (") + project.m_id + QStringLiteral(")")
+				: project.m_label;
+			m_projectCombo->addItem(label, project.m_id);
+		}
+		int index = preferred.isEmpty() ? -1 : m_projectCombo->findData(preferred);
+		if (index < 0 && m_projectCombo->count() > 0)
+		{
+			index = 0;
+		}
+		m_projectCombo->setCurrentIndex(index);
+	}
+	const QString selected = m_projectCombo->currentData().toString();
+	if (selected.isEmpty())
+	{
+		settings.remove(QStringLiteral("lastProjectId"));
+	}
+	else
+	{
+		settings.setValue(QStringLiteral("lastProjectId"), selected);
+	}
+	m_emptyState->setVisible(m_projectCombo->count() == 0);
+	refresh();
+}
+
+void MainWindow::openCreateProject()
+{
+	m_controller->setProjectDialogOpen(true);
+	{
+		ProjectEditorDialog dialog(m_projects, m_controller, QString(), this);
+		dialog.exec();
+	}
+	m_controller->setProjectDialogOpen(false);
+	reloadProjects();
+}
+
+void MainWindow::openImportConfiguration()
+{
+	const QString file = QFileDialog::getOpenFileName(
+		this,
+		QStringLiteral("Import existing configuration"),
+		QDir::currentPath(),
+		QStringLiteral("Playtest Deck configuration (*.json);;All files (*)")
+	);
+	if (file.isEmpty())
+	{
+		return;
+	}
+	const deck::CommandResult result = m_controller->importLegacyConfiguration(file);
+	if (!result.m_accepted)
+	{
+		m_noticeLabel->setText(
+			QStringLiteral("Import failed: ") +
+			(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error)
+		);
+		return;
+	}
+	reloadProjects();
+}
+
+void MainWindow::openManageProjects()
+{
+	m_controller->setProjectDialogOpen(true);
+	{
+		ProjectManagerDialog dialog(m_projects, m_controller, this);
+		dialog.exec();
+	}
+	m_controller->setProjectDialogOpen(false);
+	reloadProjects();
+}
+
+void MainWindow::setSpeechSetup(deck::SpeechSetupController* setup)
+{
+	m_speechSetup = setup;
+}
+
 void MainWindow::openSettingsDialog()
 {
 	QDialog dialog(this);
 	dialog.setWindowTitle(QStringLiteral("Playtest Deck settings"));
-	auto* layout = new QVBoxLayout(&dialog);
+	dialog.resize(720, 560);
+	auto* outer = new QVBoxLayout(&dialog);
+	auto* scroll = new QScrollArea;
+	scroll->setWidgetResizable(true);
+	scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+	auto* content = new QWidget;
+	auto* layout = new QVBoxLayout(content);
 	auto* form = new QFormLayout;
 	form->addRow(QStringLiteral("Native configuration"), new QLabel(m_projects->configPath()));
 	form->addRow(
@@ -555,16 +745,23 @@ void MainWindow::openSettingsDialog()
 	QSettings settings;
 	const QString projectId = m_projectCombo->currentData().toString();
 	auto* editEvery = new QPushButton(
-		settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool()
+		projectId.isEmpty() ? QStringLiteral("Select a project to configure screenshot editing.")
+			: settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool()
 			? QStringLiteral("Edit every screenshot: ON (click to disable)")
 			: QStringLiteral("Edit every screenshot: OFF (click to enable)")
 	);
+	editEvery->setObjectName(QStringLiteral("settingsEditEveryScreenshot"));
+	editEvery->setEnabled(!projectId.isEmpty());
 	connect(
 		editEvery,
 		&QPushButton::clicked,
 		&dialog,
-		[&settings, &dialog, projectId, editEvery]
+		[&settings, &dialog, projectId, editEvery]()
 		{
+			if (projectId.isEmpty())
+			{
+				return;
+			}
 			const bool current =
 				settings.value(QStringLiteral("editEveryScreenshot/") + projectId, false).toBool();
 			settings.setValue(QStringLiteral("editEveryScreenshot/") + projectId, !current);
@@ -575,10 +772,57 @@ void MainWindow::openSettingsDialog()
 		}
 	);
 	layout->addWidget(editEvery);
+	if (m_speechSetup)
+	{
+		auto* speech = new SpeechSettingsWidget(m_speechSetup, m_projects, content);
+		layout->addWidget(speech);
+	}
+	layout->addStretch(1);
+	scroll->setWidget(content);
+	outer->addWidget(scroll, 1);
 	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close);
 	connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-	layout->addWidget(buttons);
+	outer->addWidget(buttons);
 	dialog.exec();
+}
+
+bool MainWindow::promptSpeechSetupForDictation()
+{
+	if (!m_speechSetup || m_speechSetup->state() == deck::SpeechSetupController::State::Ready)
+	{
+		return true;
+	}
+	QSettings settings;
+	if (settings.value(QStringLiteral("speechPromptSeen"), false).toBool())
+	{
+		return true;
+	}
+	QMessageBox box(this);
+	box.setIcon(QMessageBox::Information);
+	box.setWindowTitle(QStringLiteral("Local transcription"));
+	box.setText(QStringLiteral("Local transcription is not set up yet."));
+	box.setInformativeText(QStringLiteral(
+		"Screenshots, typed bugs and review work without setup. You can record now and "
+		"transcribe later, or install local transcription in Settings. Skipping keeps the "
+		"recording workflow available without local transcription."
+	));
+	auto* openSettings =
+		box.addButton(QStringLiteral("Open local transcription settings"), QMessageBox::AcceptRole);
+	auto* recordLater =
+		box.addButton(QStringLiteral("Record for later transcription"), QMessageBox::ActionRole);
+	box.addButton(QStringLiteral("Skip"), QMessageBox::RejectRole);
+	box.exec();
+	settings.setValue(QStringLiteral("speechPromptSeen"), true);
+	if (box.clickedButton() == openSettings)
+	{
+		openSettingsDialog();
+		return false;
+	}
+	if (box.clickedButton() == recordLater)
+	{
+		return true;
+	}
+	return false;
 }
 
 void MainWindow::onHistorySelected()
@@ -730,7 +974,7 @@ void MainWindow::refresh()
 			m_projectCombo->setCurrentIndex(index);
 		}
 	}
-	m_projectCombo->setEnabled(!active);
+	m_projectCombo->setEnabled(!active && m_projectCombo->count() > 0);
 
 	QString recordingKind;
 	if (!recording.isEmpty())
@@ -772,6 +1016,7 @@ void MainWindow::refresh()
 	m_drawButton->setEnabled(m_drawAvailable && active);
 	const QJsonValue latestValue = status.value(QStringLiteral("latest"));
 	m_reportButton->setEnabled(latestValue.isObject());
+	m_retrySaveButton->setVisible(m_controller->retrySavePending());
 
 	const QString signature =
 		QString::fromUtf8(QJsonDocument(status.value(QStringLiteral("entries")).toArray()).toJson()

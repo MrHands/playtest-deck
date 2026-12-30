@@ -31,6 +31,7 @@ namespace deck
 		RetryDraftTake,
 		ResumeNote,
 		RetryTranscription,
+		RetrySave,
 		Show,
 		Hide,
 		Status

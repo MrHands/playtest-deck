@@ -27,6 +27,10 @@ jobs:
           cache: true
       - name: Set up MSVC
         uses: ilammy/msvc-dev-cmd@v1
+      - name: Set up host Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Put Qt runtime on PATH
         run: echo "$env:QT_ROOT_DIR\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Configure native build
@@ -35,6 +39,67 @@ jobs:
         run: cmake --build --preset dev --parallel 1
       - name: Run synthetic offscreen CTest
         run: ctest --preset dev --output-on-failure
+      - name: Stage private worker runtime
+        shell: powershell
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File native/deploy/stage-worker-runtime.ps1 `
+            -Destination "$env:GITHUB_WORKSPACE\solution\worker-runtime" `
+            -SourceDir "$env:GITHUB_WORKSPACE" `
+            -HostPython (Get-Command python).Source
+      - name: Stage Windows package and MSI
+        run: cmake --build --preset dev --target installer-windows
+      - name: Check native version and inspect MSI
+        shell: powershell
+        run: |
+          $manifest = Get-Content solution/native/playtest-deck-manifest.json -Raw | ConvertFrom-Json
+          $packageManifest = Get-Content solution/package/windows/share/playtest-deck/manifest.json -Raw | ConvertFrom-Json
+          if ([string]$packageManifest.version -ne [string]$manifest.version) {
+            throw "Package manifest version $($packageManifest.version) does not match native $($manifest.version)"
+          }
+          $msi = Get-ChildItem solution/PlaytestDeck-*-x64.msi | Select-Object -First 1
+          if (-not $msi) { throw "No MSI artifact found" }
+          $installer = New-Object -ComObject WindowsInstaller.Installer
+          $database = $installer.OpenDatabase($msi.FullName, 0)
+          $view = $database.OpenView("SELECT Value FROM Property WHERE Property='ProductVersion'")
+          $view.Execute()
+          $record = $view.Fetch()
+          $msiVersion = $record.StringData(1)
+          if ($msiVersion -ne [string]$manifest.version) {
+            throw "MSI ProductVersion $msiVersion does not match native $($manifest.version)"
+          }
+          Write-Output "Verified native package and MSI version $msiVersion"
+      - name: Check relocated packaged worker, fixture and launcher
+        shell: powershell
+        run: |
+          $package = Join-Path $env:RUNNER_TEMP "staged package with spaces"
+          if (Test-Path -LiteralPath $package) { Remove-Item -Recurse -Force -LiteralPath $package }
+          Copy-Item -LiteralPath solution/package/windows -Destination $package -Recurse
+          $unrelated = Join-Path $env:RUNNER_TEMP "unrelated working directory"
+          New-Item -ItemType Directory -Force -Path $unrelated | Out-Null
+          $runtime = Join-Path $package "share\playtest-deck\worker-runtime"
+          $fixture = Join-Path $package "share\playtest-deck\fixtures\speech\transcription-check.wav"
+          if (-not (Test-Path -LiteralPath $fixture -PathType Leaf)) { throw "Speech fixture missing" }
+          Push-Location $unrelated
+          try {
+            $output = & (Join-Path $runtime "python.exe") (Join-Path $runtime "worker.py") --mode runtime 2>&1
+            if ($LASTEXITCODE -ne 0 -or (($output | Out-String) -notmatch '"ok":\s*true')) {
+              throw "Relocated packaged worker runtime probe failed: $($output -join ' ')"
+            }
+            $launcher = Join-Path $package "bin\playtest-deck-launcher.exe"
+            & $launcher obviously-invalid-command *> $null
+            if ($LASTEXITCODE -ne 2) {
+              throw "Launcher parse smoke expected exit 2, got $LASTEXITCODE"
+            }
+          } finally {
+            Pop-Location
+          }
+      - name: Upload unsigned Windows test artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-deck-windows-unsigned
+          path: |
+            solution/PlaytestDeck-*-x64.msi
+            solution/package/windows/share/playtest-deck/manifest.json
 
   native-linux:
     runs-on: ubuntu-latest
@@ -58,3 +123,19 @@ jobs:
         run: cmake --build --preset dev --parallel 1
       - name: Run synthetic offscreen CTest
         run: ctest --preset dev --output-on-failure
+      - name: Stage Linux package and check contents
+        run: |
+          cmake --build --preset dev --target package-linux
+          manifest_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' solution/native/playtest-deck-manifest.json | head -n 1)
+          package_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' solution/package/linux/PlaytestDeck.AppDir/usr/share/playtest-deck/manifest.json | head -n 1)
+          test "$manifest_version" = "$package_version"
+          test -f solution/package/linux/PlaytestDeck.AppDir/usr/share/playtest-deck/worker.py
+          test -f solution/package/linux/PlaytestDeck.AppDir/usr/share/playtest-deck/model-manifest.json
+          test -f solution/package/linux/PlaytestDeck.AppDir/usr/share/playtest-deck/fixtures/speech/transcription-check.wav
+          test -f solution/package/linux/PlaytestDeck.AppDir/.playtest-deck-package
+          tar -czf solution/PlaytestDeck-linux-appdir-unsigned.tar.gz -C solution/package/linux PlaytestDeck.AppDir
+      - name: Upload unsigned Linux test artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-deck-linux-unsigned
+          path: solution/PlaytestDeck-linux-appdir-unsigned.tar.gz

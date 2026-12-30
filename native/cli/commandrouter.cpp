@@ -129,6 +129,10 @@ namespace deck
 					.toJson();
 			}
 		}
+		else if (command == QStringLiteral("retry-save"))
+		{
+			parsed.m_type = CommandType::RetrySave;
+		}
 		else if (command == QStringLiteral("report"))
 		{
 			if (!m_reportHandler)

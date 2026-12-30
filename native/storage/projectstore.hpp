@@ -3,8 +3,10 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QRect>
+#include <QSet>
 #include <QString>
 #include <QStringList>
+#include <functional>
 #include <optional>
 
 namespace deck
@@ -58,7 +60,12 @@ namespace deck
 	class ProjectStore
 	{
 	public:
+		using AtomicWriter =
+			std::function<bool(const QString& path, const QByteArray& bytes, QString* error)>;
+
 		static bool validId(const QString& value);
+		static bool isReservedId(const QString& value);
+		static QString suggestId(const QString& label);
 		static QString defaultDataDirectory();
 		static QString defaultConfigPath(const QString& dataDirectory);
 		static QString defaultWorkerVenvDirectory();
@@ -69,6 +76,16 @@ namespace deck
 			const QString& legacyFile, const QString& dataDirectory, QString* error = nullptr
 		);
 		bool save(QString* error = nullptr) const;
+		void setAtomicWriter(AtomicWriter writer);
+
+		bool createProject(const ProjectConfig& project, QString* error = nullptr);
+		bool updateProject(
+			const ProjectConfig& project, bool clearBoundary = false, QString* error = nullptr
+		);
+		bool removeProject(const QString& id, QString* error = nullptr);
+		bool updateWhisper(const WhisperConfig& whisper, QString* error = nullptr);
+		QStringList retiredProjectIds() const;
+		QSet<QString> ownedProjectIds() const;
 
 		QString configPath() const;
 		QString dataDirectory() const;
@@ -85,7 +102,7 @@ namespace deck
 		void clearBoundary(const QString& projectId);
 
 	private:
-		bool loadJson(const QString& file, bool resolvePaths, QString* error);
+		bool loadJson(const QString& file, QString* error);
 		QJsonObject toJson() const;
 
 		QString m_configPath;
@@ -94,8 +111,13 @@ namespace deck
 		QString m_legacyOutputDirectory;
 		QMap<QString, ProjectConfig> m_projects;
 		QMap<QString, CaptureBoundaryConfig> m_boundaries;
+		QMap<QString, QJsonObject> m_projectExtras;
+		QMap<QString, QJsonObject> m_boundaryExtras;
+		QJsonObject m_extraRoot;
+		QStringList m_retiredIds;
 		RecordingConfig m_recording;
 		ScreenshotConfig m_screenshot;
 		WhisperConfig m_whisper;
+		AtomicWriter m_writer;
 	};
 } // namespace deck

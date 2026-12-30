@@ -197,16 +197,40 @@ namespace deck
 		return session.m_pendingJobs.last();
 	}
 
-	bool SessionController::save(SessionState& session)
+	bool SessionController::save(SessionState& session, QString* errorOut)
 	{
 		QString error;
 		if (!m_store->saveState(session, &error))
 		{
-			emit errorOccurred(QStringLiteral("Could not save session state: ") + error);
-			notify(QStringLiteral("Save failed: ") + error, QStringLiteral("error"));
+			reportSaveFailure(error);
+			if (errorOut)
+			{
+				*errorOut = error;
+			}
 			return false;
 		}
 		return true;
+	}
+
+	bool SessionController::saveCandidate(const SessionState& candidate, QString* errorOut)
+	{
+		QString error;
+		if (!m_store->saveState(candidate, &error))
+		{
+			reportSaveFailure(error);
+			if (errorOut)
+			{
+				*errorOut = error;
+			}
+			return false;
+		}
+		return true;
+	}
+
+	void SessionController::reportSaveFailure(const QString& error)
+	{
+		emit errorOccurred(QStringLiteral("Could not save session state: ") + error);
+		notify(QStringLiteral("Save failed: ") + error, QStringLiteral("error"));
 	}
 
 	void SessionController::notify(const QString& text, const QString& kind)
@@ -240,27 +264,208 @@ namespace deck
 		return active;
 	}
 
-	void SessionController::maybeFinalize(SessionState& session)
+	void SessionController::maybeFinalize(SessionState& session, bool manualRetry)
 	{
 		if (session.m_status != SessionStatus::Finalizing || session.isBusy())
 		{
 			return;
 		}
-		session.m_status = SessionStatus::Complete;
-		session.m_completedAt = now();
-		save(session);
-		notify(QStringLiteral("Report complete: ") + session.m_id, QStringLiteral("saved"));
+		const QString key = session.key();
+		if (!manualRetry && m_finalizeRetryKeys.contains(key))
+		{
+			return;
+		}
+		SessionState candidate = session;
+		candidate.m_status = SessionStatus::Complete;
+		candidate.m_completedAt = now();
+		QString error;
+		if (!m_store->saveState(candidate, &error))
+		{
+			session.m_status = SessionStatus::Finalizing;
+			session.m_completedAt.clear();
+			m_finalizeRetryKeys.insert(key);
+			reportSaveFailure(error);
+			emit stateChanged();
+			return;
+		}
+		m_finalizeRetryKeys.remove(key);
+		session = candidate;
+		notify(QStringLiteral("Session saved: ") + session.m_id, QStringLiteral("saved"));
 		emit stateChanged();
 	}
 
 	QString SessionController::projectPrompt(const SessionState& session) const
 	{
+		if (session.m_hasProjectPrompt)
+		{
+			return session.m_projectPrompt;
+		}
 		const auto project = m_projects->project(session.m_project);
 		return project ? project->m_prompt : QString();
 	}
 
+	QString SessionController::projectDependency(const QString& projectId, bool removing) const
+	{
+		const QString action = removing ? QStringLiteral("remove") : QStringLiteral("change");
+		if (const auto* active = m_store->activeSession())
+		{
+			if (active->m_project == projectId)
+			{
+				return QStringLiteral("Cannot ") + action +
+					QStringLiteral(" project while its session is active");
+			}
+		}
+		const auto sessions = m_store->sessions();
+		for (auto it = sessions.constBegin(); it != sessions.constEnd(); ++it)
+		{
+			const SessionState& session = it.value();
+			if (session.m_project != projectId)
+			{
+				continue;
+			}
+			if (!session.m_drafts.isEmpty())
+			{
+				return QStringLiteral("Cannot ") + action +
+					QStringLiteral(" project while a bug draft is unresolved");
+			}
+			for (const auto& job : session.m_pendingJobs)
+			{
+				if (job.m_kind == JobKind::Capture && m_editDrafts.contains(job.m_id))
+				{
+					return QStringLiteral("Cannot ") + action +
+						QStringLiteral(" project while the image editor is open");
+				}
+			}
+			for (const auto& job : session.m_pendingJobs)
+			{
+				if (job.m_status == QStringLiteral("pending") ||
+					job.m_status == QStringLiteral("running"))
+				{
+					return QStringLiteral("Cannot ") + action +
+						QStringLiteral(" project while an outstanding job is pending");
+				}
+			}
+		}
+		return QString();
+	}
+
+	void SessionController::setProjectDialogOpen(bool open)
+	{
+		m_projectDialogOpen = open;
+	}
+
+	bool SessionController::isProjectDialogOpen() const
+	{
+		return m_projectDialogOpen;
+	}
+
+	CommandResult SessionController::createProject(const ProjectConfig& project)
+	{
+		QString error;
+		if (!m_projects->createProject(project, &error))
+		{
+			return CommandResult::failure(
+				409, error.isEmpty() ? QStringLiteral("Could not create project") : error, {}
+			);
+		}
+		emit projectsChanged();
+		return CommandResult::success({}, QJsonObject());
+	}
+
+	CommandResult SessionController::updateProject(const ProjectConfig& project, bool clearBoundary)
+	{
+		const QString dependency = projectDependency(project.m_id, false);
+		if (!dependency.isEmpty())
+		{
+			return CommandResult::failure(409, dependency, {});
+		}
+		QString error;
+		if (!m_projects->updateProject(project, clearBoundary, &error))
+		{
+			return CommandResult::failure(
+				409, error.isEmpty() ? QStringLiteral("Could not update project") : error, {}
+			);
+		}
+		emit projectsChanged();
+		return CommandResult::success({}, QJsonObject());
+	}
+
+	CommandResult SessionController::importLegacyConfiguration(const QString& legacyFile)
+	{
+		if (const auto* active = m_store->activeSession())
+		{
+			Q_UNUSED(active);
+			return CommandResult::failure(
+				409, QStringLiteral("End the active session before importing configuration"), {}
+			);
+		}
+		const auto sessions = m_store->sessions();
+		for (auto it = sessions.constBegin(); it != sessions.constEnd(); ++it)
+		{
+			if (!it.value().m_drafts.isEmpty())
+			{
+				return CommandResult::failure(
+					409, QStringLiteral("Resolve bug drafts before importing configuration"), {}
+				);
+			}
+			for (const auto& job : it.value().m_pendingJobs)
+			{
+				if (job.m_status == QStringLiteral("pending") ||
+					job.m_status == QStringLiteral("running"))
+				{
+					return CommandResult::failure(
+						409,
+						QStringLiteral("Wait for outstanding jobs before importing configuration"),
+						{}
+					);
+				}
+			}
+		}
+		QString error;
+		if (!m_projects->loadLegacy(legacyFile, m_projects->dataDirectory(), &error))
+		{
+			return CommandResult::failure(
+				400, error.isEmpty() ? QStringLiteral("Could not import configuration") : error, {}
+			);
+		}
+		emit projectsChanged();
+		return CommandResult::success({}, QJsonObject());
+	}
+
+	CommandResult SessionController::removeProject(const QString& id)
+	{
+		const QString dependency = projectDependency(id, true);
+		if (!dependency.isEmpty())
+		{
+			return CommandResult::failure(409, dependency, {});
+		}
+		QString error;
+		if (!m_projects->removeProject(id, &error))
+		{
+			return CommandResult::failure(
+				409, error.isEmpty() ? QStringLiteral("Could not remove project") : error, {}
+			);
+		}
+		emit projectsChanged();
+		return CommandResult::success({}, QJsonObject());
+	}
+
 	CommandResult SessionController::execute(const Command& command)
 	{
+		if (m_shuttingDown)
+		{
+			return CommandResult::failure(
+				503, QStringLiteral("Application is shutting down"), command.m_requestId
+			);
+		}
+		if (m_projectDialogOpen && command.m_type == CommandType::StartSession)
+		{
+			return CommandResult::failure(
+				409,
+				QStringLiteral("Close the Manage Projects dialog before starting a session"),
+				command.m_requestId
+			);
+		}
 		if (!command.m_requestId.isEmpty() && m_results.contains(command.m_requestId))
 		{
 			CommandResult cached = m_results.value(command.m_requestId);
@@ -313,6 +518,18 @@ namespace deck
 			break;
 		case CommandType::RetryTranscription:
 			result = retryTranscription(command);
+			break;
+		case CommandType::RetrySave:
+			if (!retrySavePending() || retrySave())
+			{
+				result = CommandResult::success(command.m_requestId, statusJson());
+			}
+			else
+			{
+				result = CommandResult::failure(
+					500, QStringLiteral("Could not save pending session state"), command.m_requestId
+				);
+			}
 			break;
 		case CommandType::Show:
 			emit visibilityRequested(true);
@@ -374,6 +591,8 @@ namespace deck
 		session.m_project = project->m_id;
 		session.m_id = sessionId;
 		session.m_label = project->m_label;
+		session.m_projectPrompt = project->m_prompt;
+		session.m_hasProjectPrompt = true;
 		session.m_startedAt = now();
 		session.m_status = SessionStatus::Active;
 		PendingJob& gitJob = addJob(session, JobKind::Git);
@@ -450,21 +669,49 @@ namespace deck
 		session->m_endedAt = now();
 		session->m_status = SessionStatus::Finalizing;
 		m_store->setActiveSession({});
-		save(*session);
+		const QString sessionKey = session->key();
+		QString saveError;
+		if (!save(*session, &saveError))
+		{
+			m_finalizeRetryKeys.insert(sessionKey);
+			emit activeSessionChanged();
+			emit stateChanged();
+			return CommandResult::failure(
+				500,
+				QStringLiteral("Could not save session state: ") + saveError,
+				command.m_requestId
+			);
+		}
 		for (const QString& draftId : savingDraftIds)
 		{
 			if (BugDraft* draft = session->draft(draftId))
 			{
 				if (draft->m_status == QStringLiteral("saving"))
 				{
-					maybeCommitSavingDraft(*session, *draft);
+					if (!maybeCommitSavingDraft(*session, *draft))
+					{
+						m_finalizeRetryKeys.insert(sessionKey);
+						emit draftClosed(sessionKey, draftId);
+						emit stateChanged();
+						return CommandResult::failure(
+							500,
+							QStringLiteral("Could not save bug draft while ending session"),
+							command.m_requestId
+						);
+					}
 				}
 			}
-			emit draftClosed(session->key(), draftId);
+			emit draftClosed(sessionKey, draftId);
 		}
 		maybeFinalize(*session);
 		emit activeSessionChanged();
 		emit stateChanged();
+		if (m_finalizeRetryKeys.contains(sessionKey))
+		{
+			return CommandResult::failure(
+				500, QStringLiteral("Could not save completed session state"), command.m_requestId
+			);
+		}
 		return CommandResult::success(command.m_requestId, describeSession(*session));
 	}
 
@@ -1197,7 +1444,14 @@ namespace deck
 		{
 			stopDraftTake(*session, *draft);
 		}
-		save(*session);
+		QString saveError;
+		if (!save(*session, &saveError))
+		{
+			emit stateChanged();
+			return CommandResult::failure(
+				500, QStringLiteral("Could not save bug draft: ") + saveError, command.m_requestId
+			);
+		}
 		emit draftClosed(session->key(), draftId);
 		resumeSuspendedNoteIfNeeded(*session, *draft);
 		notify(QStringLiteral("Bug draft saved"), QStringLiteral("saved"));
@@ -1235,8 +1489,27 @@ namespace deck
 		BugDraft copy = *draft;
 		copy.m_resumeAfterClosing = resume;
 		draft->m_status = QStringLiteral("saving");
-		save(*session);
-		maybeCommitSavingDraft(*session, *draft);
+		QString saveError;
+		if (!save(*session, &saveError))
+		{
+			draft->m_status = QStringLiteral("open");
+			emit stateChanged();
+			return CommandResult::failure(
+				500, QStringLiteral("Could not save bug draft: ") + saveError, command.m_requestId
+			);
+		}
+		QString commitError;
+		if (!maybeCommitSavingDraft(*session, *draft, &commitError))
+		{
+			emit stateChanged();
+			return CommandResult::failure(
+				500,
+				QStringLiteral("Could not save bug: ") +
+					(commitError.isEmpty() ? QStringLiteral("save failed") : commitError),
+				command.m_requestId
+			);
+		}
+		const bool stillSaving = session->draft(draftId) != nullptr;
 		emit draftClosed(session->key(), draftId);
 		if (suspended)
 		{
@@ -1247,7 +1520,7 @@ namespace deck
 		payload.insert(QStringLiteral("draftId"), draftId);
 		payload.insert(
 			QStringLiteral("status"),
-			session->draft(draftId) ? QStringLiteral("saving") : QStringLiteral("saved")
+			stillSaving ? QStringLiteral("saving") : QStringLiteral("saved")
 		);
 		return CommandResult::success(command.m_requestId, payload);
 	}
@@ -1270,18 +1543,9 @@ namespace deck
 		}
 		const QString draftId = draft->m_id;
 		BugDraft copy = *draft;
-		if (m_activeRecording.m_active && m_activeRecording.m_draftTake &&
-			m_activeRecording.m_draftId == draftId)
-		{
-			RecordingStopRequest request;
-			request.m_jobId = m_activeRecording.m_jobId;
-			request.m_sessionKey = session->key();
-			request.m_draftId = draftId;
-			request.m_takeId = m_activeRecording.m_takeId;
-			m_activeRecording = ActiveRecording{};
-			emit recordingStopRequested(request);
-		}
-		for (auto& job : session->m_pendingJobs)
+		const QString sessionKey = session->key();
+		SessionState candidate = *session;
+		for (auto& job : candidate.m_pendingJobs)
 		{
 			if (job.m_draftId == draftId && job.m_status != QStringLiteral("done") &&
 				job.m_status != QStringLiteral("failed"))
@@ -1290,17 +1554,38 @@ namespace deck
 				job.m_error = QStringLiteral("Draft discarded");
 			}
 		}
-		for (int index = 0; index < session->m_drafts.size(); ++index)
+		for (int index = 0; index < candidate.m_drafts.size(); ++index)
 		{
-			if (session->m_drafts.at(index).m_id == draftId)
+			if (candidate.m_drafts.at(index).m_id == draftId)
 			{
-				session->m_drafts.removeAt(index);
+				candidate.m_drafts.removeAt(index);
 				break;
 			}
 		}
-		save(*session);
+		QString saveError;
+		if (!saveCandidate(candidate, &saveError))
+		{
+			emit stateChanged();
+			return CommandResult::failure(
+				500,
+				QStringLiteral("Could not discard bug draft: ") + saveError,
+				command.m_requestId
+			);
+		}
+		*session = candidate;
+		if (m_activeRecording.m_active && m_activeRecording.m_draftTake &&
+			m_activeRecording.m_draftId == draftId)
+		{
+			RecordingStopRequest request;
+			request.m_jobId = m_activeRecording.m_jobId;
+			request.m_sessionKey = sessionKey;
+			request.m_draftId = draftId;
+			request.m_takeId = m_activeRecording.m_takeId;
+			m_activeRecording = ActiveRecording{};
+			emit recordingStopRequested(request);
+		}
 		cleanupDraftMedia(*session, copy);
-		emit draftClosed(session->key(), draftId);
+		emit draftClosed(sessionKey, draftId);
 		resumeSuspendedNoteIfNeeded(*session, copy);
 		notify(QStringLiteral("Bug draft discarded"), QStringLiteral("info"));
 		emit stateChanged();
@@ -1327,7 +1612,16 @@ namespace deck
 			);
 		}
 		const QString requestedTake = command.m_text;
-		for (auto& take : draft->m_takes)
+		const QString draftId = draft->m_id;
+		SessionState candidate = *session;
+		BugDraft* candidateDraft = candidate.draft(draftId);
+		if (!candidateDraft)
+		{
+			return CommandResult::failure(
+				409, QStringLiteral("No open bug draft"), command.m_requestId
+			);
+		}
+		for (auto& take : candidateDraft->m_takes)
 		{
 			if (!requestedTake.isEmpty() && take.m_id != requestedTake)
 			{
@@ -1348,24 +1642,36 @@ namespace deck
 			}
 			take.m_status = QStringLiteral("queued");
 			take.m_error.clear();
-			PendingJob& job = addJob(*session, JobKind::DraftTranscription);
-			job.m_draftId = draft->m_id;
+			PendingJob& job = addJob(candidate, JobKind::DraftTranscription);
+			job.m_draftId = draftId;
 			job.m_takeId = take.m_id;
 			job.m_destination = take.m_audioPath;
 			job.m_audioPath = take.m_audioPath;
-			save(*session);
+			QString saveError;
+			if (!saveCandidate(candidate, &saveError))
+			{
+				emit stateChanged();
+				return CommandResult::failure(
+					500,
+					QStringLiteral("Could not queue dictation retry: ") + saveError,
+					command.m_requestId
+				);
+			}
+			*session = candidate;
+			const QString takeId = take.m_id;
+			const QString audioPath = take.m_audioPath;
 			TranscriptionRequest request;
 			request.m_jobId = job.m_id;
 			request.m_sessionKey = session->key();
-			request.m_draftId = draft->m_id;
-			request.m_takeId = take.m_id;
-			request.m_audioPath = m_store->absoluteMediaPath(*session, take.m_audioPath);
+			request.m_draftId = draftId;
+			request.m_takeId = takeId;
+			request.m_audioPath = m_store->absoluteMediaPath(*session, audioPath);
 			request.m_prompt = projectPrompt(*session);
 			emit transcriptionRequested(request);
-			emit draftTakeUpdated(session->key(), draft->m_id, take.m_id);
+			emit draftTakeUpdated(session->key(), draftId, takeId);
 			emit stateChanged();
 			QJsonObject payload;
-			payload.insert(QStringLiteral("takeId"), take.m_id);
+			payload.insert(QStringLiteral("takeId"), takeId);
 			payload.insert(QStringLiteral("status"), QStringLiteral("queued"));
 			return CommandResult::success(command.m_requestId, payload);
 		}
@@ -1507,19 +1813,25 @@ namespace deck
 	)
 	{
 		SessionState* session = m_store->session(sessionKey);
-		Observation* observation = session ? session->observation(observationId) : nullptr;
-		if (!session || !observation)
+		if (!session || !session->observation(observationId))
 		{
 			return false;
 		}
+		SessionState candidate = *session;
+		Observation* observation = candidate.observation(observationId);
 		observation->m_editedTranscript = editedTranscript;
 		observation->m_hasEditedTranscript = editedTranscript != observation->m_transcript;
 		observation->m_comments = comments;
 		observation->m_title = title;
-		const bool saved = save(*session);
+		if (!saveCandidate(candidate))
+		{
+			emit stateChanged();
+			return false;
+		}
+		*session = candidate;
 		emitObservationUpdated(*session, observationId);
 		emit stateChanged();
-		return saved;
+		return true;
 	}
 
 	bool SessionController::saveExistingScreenshotEdit(
@@ -1532,20 +1844,29 @@ namespace deck
 	)
 	{
 		SessionState* session = m_store->session(sessionKey);
-		Observation* observation = session ? session->observation(observationId) : nullptr;
+		if (!session || !session->observation(observationId))
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Screenshot is not available for editing");
+			}
+			return false;
+		}
+		SessionState candidate = *session;
+		Observation* observation = candidate.observation(observationId);
 		ScreenshotRecord* shot = nullptr;
 		if (observation)
 		{
-			for (auto& candidate : observation->m_screenshots)
+			for (auto& entry : observation->m_screenshots)
 			{
-				if (candidate.m_id == screenshotId)
+				if (entry.m_id == screenshotId)
 				{
-					shot = &candidate;
+					shot = &entry;
 					break;
 				}
 			}
 		}
-		if (!session || !observation || !shot || renderedImage.isNull())
+		if (!observation || !shot || renderedImage.isNull())
 		{
 			if (error)
 			{
@@ -1565,15 +1886,15 @@ namespace deck
 		bool ok = true;
 		if (shot->m_originalPath.isEmpty())
 		{
-			const QString currentAbsolute = m_store->absoluteMediaPath(*session, shot->m_path);
+			const QString currentAbsolute = m_store->absoluteMediaPath(candidate, shot->m_path);
 			ok = copyFileSync(
-				currentAbsolute, m_store->absoluteMediaPath(*session, originalRelative), error
+				currentAbsolute, m_store->absoluteMediaPath(candidate, originalRelative), error
 			);
 		}
 		if (ok)
 		{
 			ok = saveBytesSync(
-				m_store->absoluteMediaPath(*session, strokesRelative),
+				m_store->absoluteMediaPath(candidate, strokesRelative),
 				strokesDocumentToJson(strokes),
 				error
 			);
@@ -1581,7 +1902,7 @@ namespace deck
 		if (ok)
 		{
 			ok = saveImageSync(
-				m_store->absoluteMediaPath(*session, renderedRelative), renderedImage, error
+				m_store->absoluteMediaPath(candidate, renderedRelative), renderedImage, error
 			);
 		}
 		if (!ok)
@@ -1596,10 +1917,20 @@ namespace deck
 		shot->m_error.clear();
 		shot->m_width = renderedImage.width();
 		shot->m_height = renderedImage.height();
-		const bool saved = save(*session);
+		QString saveError;
+		if (!saveCandidate(candidate, &saveError))
+		{
+			if (error)
+			{
+				*error = saveError;
+			}
+			emit stateChanged();
+			return false;
+		}
+		*session = candidate;
 		emitObservationUpdated(*session, observationId);
 		emit stateChanged();
-		return saved;
+		return true;
 	}
 
 	void SessionController::clearSuspendedNote()
@@ -1725,47 +2056,58 @@ namespace deck
 		}
 	}
 
-	void SessionController::commitDraft(SessionState& session, BugDraft& draft)
+	bool
+	SessionController::commitDraft(SessionState& session, const QString& draftId, QString* errorOut)
 	{
+		SessionState candidate = session;
+		BugDraft* draft = candidate.draft(draftId);
+		if (!draft)
+		{
+			if (errorOut)
+			{
+				*errorOut = QStringLiteral("Bug draft is not available");
+			}
+			return false;
+		}
 		Observation observation;
-		observation.m_id = nextObservationId(session);
-		observation.m_sequence = nextSequence(session);
+		observation.m_id = nextObservationId(candidate);
+		observation.m_sequence = nextSequence(candidate);
 		observation.m_kind = ObservationKind::Bug;
-		observation.m_capturedAt = draft.m_createdAt;
+		observation.m_capturedAt = draft->m_createdAt;
 		observation.m_structuredBug = true;
-		observation.m_title = draft.m_title;
-		observation.m_comments = draft.m_comments;
-		observation.m_bugDetails = draft.m_details;
-		observation.m_git = draft.m_git;
-		observation.m_hasGit = draft.m_hasGit;
-		observation.m_gitStatus = draft.m_gitStatus == QStringLiteral("saved")
+		observation.m_title = draft->m_title;
+		observation.m_comments = draft->m_comments;
+		observation.m_bugDetails = draft->m_details;
+		observation.m_git = draft->m_git;
+		observation.m_hasGit = draft->m_hasGit;
+		observation.m_gitStatus = draft->m_gitStatus == QStringLiteral("saved")
 			? QStringLiteral("saved")
-			: draft.m_gitStatus == QStringLiteral("pending") ? QStringLiteral("pending")
-															 : QStringLiteral("unavailable");
+			: draft->m_gitStatus == QStringLiteral("pending") ? QStringLiteral("pending")
+															  : QStringLiteral("unavailable");
 		observation.m_recordingStatus = QStringLiteral("none");
 		observation.m_transcriptStatus = QStringLiteral("none");
-		if (draft.m_capture.m_status == QStringLiteral("saved") &&
-			!draft.m_capture.m_path.isEmpty())
+		if (draft->m_capture.m_status == QStringLiteral("saved") &&
+			!draft->m_capture.m_path.isEmpty())
 		{
 			ScreenshotRecord shot;
-			shot.m_id = draft.m_capture.m_id;
+			shot.m_id = draft->m_capture.m_id;
 			shot.m_kind = ObservationKind::Screenshot;
-			shot.m_capturedAt = draft.m_capture.m_capturedAt;
+			shot.m_capturedAt = draft->m_capture.m_capturedAt;
 			shot.m_status = QStringLiteral("saved");
 			const QString draftAbsolute =
-				m_store->absoluteMediaPath(session, draft.m_capture.m_path);
+				m_store->absoluteMediaPath(candidate, draft->m_capture.m_path);
 			QString error;
-			if (draft.m_capture.m_strokes.isEmpty())
+			if (draft->m_capture.m_strokes.isEmpty())
 			{
 				const QString finalRelative =
 					QStringLiteral("screenshots/") + observation.m_id + QStringLiteral(".png");
 				if (copyFileSync(
-						draftAbsolute, m_store->absoluteMediaPath(session, finalRelative), &error
+						draftAbsolute, m_store->absoluteMediaPath(candidate, finalRelative), &error
 					))
 				{
 					shot.m_path = finalRelative;
-					shot.m_width = draft.m_capture.m_width;
-					shot.m_height = draft.m_capture.m_height;
+					shot.m_width = draft->m_capture.m_width;
+					shot.m_height = draft->m_capture.m_height;
 				}
 				else
 				{
@@ -1782,13 +2124,13 @@ namespace deck
 				const QString markedRelative = QStringLiteral("screenshots/") + observation.m_id +
 					QStringLiteral(".marked.png");
 				bool ok = copyFileSync(
-					draftAbsolute, m_store->absoluteMediaPath(session, originalRelative), &error
+					draftAbsolute, m_store->absoluteMediaPath(candidate, originalRelative), &error
 				);
 				if (ok)
 				{
 					ok = saveBytesSync(
-						m_store->absoluteMediaPath(session, strokesRelative),
-						strokesDocumentToJson(draft.m_capture.m_strokes),
+						m_store->absoluteMediaPath(candidate, strokesRelative),
+						strokesDocumentToJson(draft->m_capture.m_strokes),
 						&error
 					);
 				}
@@ -1796,10 +2138,10 @@ namespace deck
 				{
 					const QImage original(draftAbsolute);
 					const QImage rendered =
-						StrokeRenderer::renderImage(original, draft.m_capture.m_strokes);
+						StrokeRenderer::renderImage(original, draft->m_capture.m_strokes);
 					ok = !rendered.isNull() &&
 						saveImageSync(
-							m_store->absoluteMediaPath(session, markedRelative), rendered, &error
+							m_store->absoluteMediaPath(candidate, markedRelative), rendered, &error
 						);
 					if (ok)
 					{
@@ -1819,22 +2161,22 @@ namespace deck
 			}
 			observation.m_screenshots.append(shot);
 		}
-		else if (draft.m_capture.m_status == QStringLiteral("failed"))
+		else if (draft->m_capture.m_status == QStringLiteral("failed"))
 		{
 			ScreenshotRecord shot;
-			shot.m_id = draft.m_capture.m_id;
+			shot.m_id = draft->m_capture.m_id;
 			shot.m_kind = ObservationKind::Screenshot;
-			shot.m_capturedAt = draft.m_capture.m_capturedAt;
+			shot.m_capturedAt = draft->m_capture.m_capturedAt;
 			shot.m_status = QStringLiteral("failed");
-			shot.m_error = draft.m_capture.m_error.isEmpty() ? QStringLiteral("Capture failed")
-															 : draft.m_capture.m_error;
+			shot.m_error = draft->m_capture.m_error.isEmpty() ? QStringLiteral("Capture failed")
+															  : draft->m_capture.m_error;
 			observation.m_screenshots.append(shot);
 		}
-		observation.m_takes = draft.m_takes;
-		observation.m_audioAvailable = !draft.m_takes.isEmpty();
-		for (auto& job : session.m_pendingJobs)
+		observation.m_takes = draft->m_takes;
+		observation.m_audioAvailable = !draft->m_takes.isEmpty();
+		for (auto& job : candidate.m_pendingJobs)
 		{
-			if (job.m_draftId != draft.m_id)
+			if (job.m_draftId != draftId)
 			{
 				continue;
 			}
@@ -1854,18 +2196,35 @@ namespace deck
 				job.m_error = QStringLiteral("Bug draft closed before job completed");
 			}
 		}
-		const QString draftId = draft.m_id;
-		const QString capturePath = draft.m_capture.m_path;
-		session.m_observations.append(observation);
-		for (int index = 0; index < session.m_drafts.size(); ++index)
+		const QString capturePath = draft->m_capture.m_path;
+		candidate.m_observations.append(observation);
+		for (int index = 0; index < candidate.m_drafts.size(); ++index)
 		{
-			if (session.m_drafts.at(index).m_id == draftId)
+			if (candidate.m_drafts.at(index).m_id == draftId)
 			{
-				session.m_drafts.removeAt(index);
+				candidate.m_drafts.removeAt(index);
 				break;
 			}
 		}
-		save(session);
+		QString saveError;
+		if (!m_store->saveState(candidate, &saveError))
+		{
+			reportSaveFailure(saveError);
+			if (errorOut)
+			{
+				*errorOut = saveError;
+			}
+			if (BugDraft* live = session.draft(draftId))
+			{
+				if (live->m_status == QStringLiteral("saving"))
+				{
+					live->m_status = QStringLiteral("open");
+				}
+			}
+			emit stateChanged();
+			return false;
+		}
+		session = candidate;
 		if (!capturePath.isEmpty())
 		{
 			QFile::remove(m_store->absoluteMediaPath(session, capturePath));
@@ -1877,13 +2236,16 @@ namespace deck
 		);
 		maybeFinalize(session);
 		emit stateChanged();
+		return true;
 	}
 
-	void SessionController::maybeCommitSavingDraft(SessionState& session, BugDraft& draft)
+	bool SessionController::maybeCommitSavingDraft(
+		SessionState& session, BugDraft& draft, QString* errorOut
+	)
 	{
 		if (draft.m_status != QStringLiteral("saving") || draftHasPendingTakes(draft))
 		{
-			return;
+			return true;
 		}
 		for (const auto& job : session.m_pendingJobs)
 		{
@@ -1893,10 +2255,11 @@ namespace deck
 				(job.m_status == QStringLiteral("pending") ||
 				 job.m_status == QStringLiteral("running")))
 			{
-				return;
+				return true;
 			}
 		}
-		commitDraft(session, draft);
+		const QString draftId = draft.m_id;
+		return commitDraft(session, draftId, errorOut);
 	}
 
 	CommandResult SessionController::retryTranscription(const Command& command)
@@ -2389,9 +2752,6 @@ namespace deck
 			shot->m_height = height;
 			job->m_status = QStringLiteral("done");
 			job->m_error.clear();
-			notify(
-				QStringLiteral("Screenshot saved for ") + observation->m_id, QStringLiteral("saved")
-			);
 		}
 		else
 		{
@@ -2401,12 +2761,21 @@ namespace deck
 			shot->m_error = message;
 			job->m_status = QStringLiteral("failed");
 			job->m_error = message;
+		}
+		const bool saved = save(*session);
+		if (ok && saved)
+		{
+			notify(
+				QStringLiteral("Screenshot saved for ") + observation->m_id, QStringLiteral("saved")
+			);
+		}
+		else if (!ok)
+		{
 			notify(
 				QStringLiteral("Screenshot failed for ") + observation->m_id,
 				QStringLiteral("error")
 			);
 		}
-		save(*session);
 		emitObservationUpdated(*session, observation->m_id);
 		maybeFinalize(*session);
 		emit stateChanged();
@@ -2585,9 +2954,6 @@ namespace deck
 			shot->m_height = height;
 			job->m_status = QStringLiteral("done");
 			job->m_error.clear();
-			notify(
-				QStringLiteral("Screenshot saved for ") + observation->m_id, QStringLiteral("saved")
-			);
 		}
 		else
 		{
@@ -2598,12 +2964,21 @@ namespace deck
 			shot->m_error = message;
 			job->m_status = QStringLiteral("failed");
 			job->m_error = message;
+		}
+		const bool saved = save(*session);
+		if (ok && saved)
+		{
+			notify(
+				QStringLiteral("Screenshot saved for ") + observation->m_id, QStringLiteral("saved")
+			);
+		}
+		else if (!ok)
+		{
 			notify(
 				QStringLiteral("Screenshot failed for ") + observation->m_id,
 				QStringLiteral("error")
 			);
 		}
-		save(*session);
 		emitObservationUpdated(*session, observation->m_id);
 		maybeFinalize(*session);
 		emit stateChanged();
@@ -2887,7 +3262,7 @@ namespace deck
 				take->m_needsReview = true;
 				take->m_inserted = false;
 			}
-			save(*session);
+			const bool saved = save(*session);
 			emit draftTakeUpdated(session->key(), draftId, takeId);
 			emit draftUpdated(session->key(), draftId);
 			if (saving)
@@ -2897,12 +3272,16 @@ namespace deck
 					maybeCommitSavingDraft(*session, *savingDraft);
 				}
 			}
-			notify(
-				inserted
-					? QStringLiteral("Dictation inserted")
-					: QStringLiteral("Dictation finished; review the transcript before inserting"),
-				inserted ? QStringLiteral("saved") : QStringLiteral("info")
-			);
+			if (saved)
+			{
+				notify(
+					inserted ? QStringLiteral("Dictation inserted")
+							 : QStringLiteral(
+								   "Dictation finished; review the transcript before inserting"
+							   ),
+					inserted ? QStringLiteral("saved") : QStringLiteral("info")
+				);
+			}
 			emit stateChanged();
 			return;
 		}
@@ -2983,12 +3362,15 @@ namespace deck
 			observation->m_transcriptError.clear();
 			job->m_status = QStringLiteral("done");
 			job->m_error.clear();
+		}
+		const bool saved = save(*session);
+		if (error.isEmpty() && saved)
+		{
 			notify(
 				QStringLiteral("Observation ") + observation->m_id + QStringLiteral(" transcribed"),
 				QStringLiteral("saved")
 			);
 		}
-		save(*session);
 		emitObservationUpdated(*session, observation->m_id);
 		maybeFinalize(*session);
 		emit stateChanged();
@@ -3103,16 +3485,136 @@ namespace deck
 		}
 	}
 
-	void SessionController::shutdown()
+	void SessionController::beginShutdown()
 	{
+		m_shuttingDown = true;
+	}
+
+	void SessionController::cancelShutdown()
+	{
+		m_shuttingDown = false;
+	}
+
+	bool SessionController::isShuttingDown() const
+	{
+		return m_shuttingDown;
+	}
+
+	bool SessionController::retrySavePending() const
+	{
+		return !m_finalizeRetryKeys.isEmpty();
+	}
+
+	bool SessionController::retrySave()
+	{
+		bool ok = true;
+		const QStringList keys = m_finalizeRetryKeys.values();
+		for (const QString& key : keys)
+		{
+			SessionState* session = m_store->session(key);
+			if (!session)
+			{
+				m_finalizeRetryKeys.remove(key);
+				continue;
+			}
+			if (session->m_status == SessionStatus::Finalizing)
+			{
+				QStringList draftIds;
+				for (const auto& draft : session->m_drafts)
+				{
+					if (draft.m_status == QStringLiteral("saving") ||
+						draft.m_status == QStringLiteral("open"))
+					{
+						draftIds.append(draft.m_id);
+					}
+				}
+				bool draftsSaved = true;
+				bool committedAny = false;
+				for (const QString& draftId : draftIds)
+				{
+					BugDraft* draft = session->draft(draftId);
+					if (!draft || draftHasPendingTakes(*draft))
+					{
+						continue;
+					}
+					bool pending = false;
+					for (const auto& job : session->m_pendingJobs)
+					{
+						if (job.m_draftId == draftId &&
+							(job.m_kind == JobKind::DraftCapture ||
+							 job.m_kind == JobKind::DraftRecording ||
+							 job.m_kind == JobKind::DraftTranscription) &&
+							(job.m_status == QStringLiteral("pending") ||
+							 job.m_status == QStringLiteral("running")))
+						{
+							pending = true;
+							break;
+						}
+					}
+					if (pending)
+					{
+						continue;
+					}
+					draft->m_status = QStringLiteral("saving");
+					if (!commitDraft(*session, draftId))
+					{
+						draftsSaved = false;
+						break;
+					}
+					committedAny = true;
+					emit draftClosed(key, draftId);
+				}
+				if (!draftsSaved)
+				{
+					ok = false;
+					continue;
+				}
+				if (!committedAny && !session->isBusy())
+				{
+					maybeFinalize(*session, true);
+				}
+				if (m_finalizeRetryKeys.contains(key))
+				{
+					ok = false;
+				}
+			}
+			else if (session->m_status == SessionStatus::Complete)
+			{
+				m_finalizeRetryKeys.remove(key);
+			}
+			else if (!save(*session))
+			{
+				ok = false;
+			}
+		}
+		if (!m_finalizeRetryKeys.isEmpty())
+		{
+			emit stateChanged();
+		}
+		return ok;
+	}
+
+	bool SessionController::shutdown(int timeoutMs)
+	{
+		m_shuttingDown = true;
 		m_editDrafts.clear();
 		if (m_store->activeSession())
 		{
 			Command command;
 			command.m_type = CommandType::EndSession;
-			execute(command);
+			endSession(command);
 		}
-		m_store->waitForWrites(15000);
+		const bool drained = m_store->waitForWrites(timeoutMs);
+		if (!drained)
+		{
+			emit errorOccurred(QStringLiteral("Pending writes did not finish before shutdown"));
+			notify(
+				QStringLiteral("Pending writes did not finish; keep the app open and retry shutdown"
+				),
+				QStringLiteral("error")
+			);
+		}
+		return drained && m_finalizeRetryKeys.isEmpty();
 	}
 
 	const SessionState* SessionController::activeSession() const

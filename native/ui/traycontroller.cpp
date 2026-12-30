@@ -79,6 +79,9 @@ void TrayController::setController(deck::SessionController* controller)
 			this,
 			&TrayController::refresh
 		);
+		connect(
+			m_controller, &deck::SessionController::projectsChanged, this, &TrayController::refresh
+		);
 	}
 	refresh();
 }

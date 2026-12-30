@@ -9,9 +9,6 @@ target_sources(
 )
 target_include_directories(deck-startup PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(deck-startup PUBLIC Qt6::Core)
-if(MSVC)
-    target_compile_options(deck-startup PRIVATE /W4 /permissive- /bigobj)
-endif()
 
 qt_add_executable(playtest-deck)
 target_sources(
@@ -31,6 +28,7 @@ set_target_properties(
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/native"
         WIN32_EXECUTABLE TRUE
 )
+target_compile_definitions(playtest-deck PRIVATE DECK_PRODUCT_VERSION="${PROJECT_VERSION}")
 if(MSVC)
     target_compile_options(playtest-deck PRIVATE /W4 /permissive- /bigobj)
     target_compile_definitions(playtest-deck PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)

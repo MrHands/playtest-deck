@@ -26,6 +26,8 @@ namespace deck
 		QString m_project;
 		QString m_id;
 		QString m_label;
+		QString m_projectPrompt;
+		bool m_hasProjectPrompt = false;
 		QString m_startedAt;
 		QString m_endedAt;
 		QString m_completedAt;

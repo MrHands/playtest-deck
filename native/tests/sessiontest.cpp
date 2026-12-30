@@ -5,6 +5,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -13,6 +14,7 @@
 #include "gitmetadataprovider.hpp"
 #include "projectstore.hpp"
 #include "sessioncontroller.hpp"
+#include "sessionreader.hpp"
 #include "sessionstore.hpp"
 #include "sessiontest.hpp"
 #include "stroke.hpp"
@@ -52,13 +54,16 @@ namespace
 
 	struct Fixture
 	{
-		explicit Fixture(bool autoGit = false)
+		explicit Fixture(bool autoGit = false, bool emptyProjects = false)
 		{
 			const bool ok = m_temporary.isValid();
 			Q_UNUSED(ok);
 			QJsonObject projects;
-			projects.insert(QStringLiteral("demo"), projectObject(QStringLiteral("Demo")));
-			projects.insert(QStringLiteral("other"), projectObject(QStringLiteral("Other")));
+			if (!emptyProjects)
+			{
+				projects.insert(QStringLiteral("demo"), projectObject(QStringLiteral("Demo")));
+				projects.insert(QStringLiteral("other"), projectObject(QStringLiteral("Other")));
+			}
 			if (autoGit)
 			{
 				projects.insert(
@@ -1049,6 +1054,644 @@ void SessionTest::recoveryPreservesPreviousStateOnWriteFailure()
 	QVERIFY(session->m_observations.size() == 1);
 	QVERIFY(store.saveState(*session, &error) == false);
 	QCOMPARE(error, QStringLiteral("Simulated disk full"));
+}
+
+void SessionTest::finalizeSaveFailureKeepsRecoverableState()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QStringList notifications;
+	QObject::connect(
+		fixture.m_controller.get(),
+		&deck::SessionController::notification,
+		[&notifications](const QString& text, const QString&)
+		{
+			notifications.append(text);
+		}
+	);
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	const auto ended = fixture.m_controller->execute(fixture.end());
+	QVERIFY(!ended.m_accepted);
+	const auto* session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_status, deck::SessionStatus::Finalizing);
+	QVERIFY(session->m_completedAt.isEmpty());
+	QCOMPARE(notifications.size(), 1);
+	QVERIFY(notifications.first().contains(QStringLiteral("Save failed")));
+}
+
+void SessionTest::bugDraftSaveFailureDoesNotClaimSuccess()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	deck::Command report;
+	report.m_type = deck::CommandType::ReportBug;
+	report.m_project = QStringLiteral("demo");
+	const auto bug = fixture.m_controller->execute(report);
+	const QString draftId = bug.m_payload.value(QStringLiteral("draftId")).toString();
+	QVERIFY(!draftId.isEmpty());
+	const QString captureJob = fixture.m_captures.firstKey();
+	QImage image(8, 8, QImage::Format_RGB32);
+	image.fill(Qt::red);
+	fixture.m_controller->completeCapture(captureJob, image, QString());
+	QVERIFY(fixture.m_store.waitForWrites());
+	QStringList notifications;
+	QObject::connect(
+		fixture.m_controller.get(),
+		&deck::SessionController::notification,
+		[&notifications](const QString& text, const QString&)
+		{
+			notifications.append(text);
+		}
+	);
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	deck::Command save;
+	save.m_type = deck::CommandType::SaveBug;
+	save.m_draftId = draftId;
+	const auto failed = fixture.m_controller->execute(save);
+	QVERIFY(!failed.m_accepted);
+	auto* session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_observations.size(), 0);
+	QVERIFY(session->draft(draftId) != nullptr);
+	QVERIFY(!notifications.join(QStringLiteral(" ")).contains(QStringLiteral("saved")));
+	fixture.m_store.setAtomicWriter({});
+	const auto retried = fixture.m_controller->execute(save);
+	QVERIFY(retried.m_accepted);
+	session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_observations.size(), 1);
+	QCOMPARE(session->m_observations.first().m_kind, deck::ObservationKind::Bug);
+	int savedNotifications = 0;
+	for (const QString& text : notifications)
+	{
+		if (text.contains(QStringLiteral("saved")))
+		{
+			++savedNotifications;
+		}
+	}
+	QCOMPARE(savedNotifications, 1);
+}
+
+void SessionTest::retrySaveCompletesFinalizationOnce()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QStringList notifications;
+	QObject::connect(
+		fixture.m_controller.get(),
+		&deck::SessionController::notification,
+		[&notifications](const QString& text, const QString&)
+		{
+			notifications.append(text);
+		}
+	);
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	const auto ended = fixture.m_controller->execute(fixture.end());
+	QVERIFY(!ended.m_accepted);
+	QVERIFY(fixture.m_controller->retrySavePending());
+	QCOMPARE(notifications.size(), 1);
+	fixture.m_store.setAtomicWriter({});
+	deck::Command retry;
+	retry.m_type = deck::CommandType::RetrySave;
+	const auto retried = fixture.m_controller->execute(retry);
+	QVERIFY(retried.m_accepted);
+	QVERIFY(!fixture.m_controller->retrySavePending());
+	const auto* session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_status, deck::SessionStatus::Complete);
+	QVERIFY(!session->m_completedAt.isEmpty());
+	QCOMPARE(notifications.size(), 2);
+	QVERIFY(notifications.at(0).contains(QStringLiteral("Save failed")));
+	QVERIFY(notifications.at(1).contains(QStringLiteral("Session saved")));
+	const QString statePath =
+		QDir(fixture.m_store.directoryFor(*session)).filePath(QStringLiteral("session.json"));
+	QFile file(statePath);
+	QVERIFY(file.open(QIODevice::ReadOnly));
+	const QJsonObject persisted = QJsonDocument::fromJson(file.readAll()).object();
+	QCOMPARE(persisted.value(QStringLiteral("status")).toString(), QStringLiteral("complete"));
+	QVERIFY(!persisted.value(QStringLiteral("completedAt")).toString().isEmpty());
+}
+
+void SessionTest::mediaEditSaveFailureRollsBackAndRetries()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	const auto capture = fixture.m_controller->execute(fixture.capture());
+	QVERIFY(capture.m_accepted);
+	QImage original(16, 16, QImage::Format_RGB32);
+	original.fill(Qt::blue);
+	fixture.m_controller->completeCapture(
+		capture.m_payload.value(QStringLiteral("jobId")).toString(), original, QString()
+	);
+	QVERIFY(fixture.m_store.waitForWrites());
+	const QString sessionKey = QStringLiteral("demo/2026-12-28-001");
+	auto* session = fixture.m_store.session(sessionKey);
+	QVERIFY(session);
+	QCOMPARE(session->m_observations.size(), 1);
+	const QString observationId = session->m_observations.first().m_id;
+	const QString screenshotId = session->m_observations.first().m_screenshots.first().m_id;
+	const QString originalPath = session->m_observations.first().m_screenshots.first().m_path;
+	deck::Stroke stroke;
+	stroke.m_color = QColor(Qt::red);
+	stroke.m_width = 5;
+	stroke.m_points = {QPointF(1, 1), QPointF(10, 10)};
+	const QImage rendered = deck::StrokeRenderer::renderImage(original, {stroke});
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	QString editError;
+	QVERIFY(!fixture.m_controller->saveExistingScreenshotEdit(
+		sessionKey, observationId, screenshotId, {stroke}, rendered, &editError
+	));
+	QVERIFY(editError.contains(QStringLiteral("Simulated disk full")));
+	const auto& rolledBack = session->m_observations.first().m_screenshots.first();
+	QCOMPARE(rolledBack.m_revision, 0);
+	QCOMPARE(rolledBack.m_path, originalPath);
+	QVERIFY(rolledBack.m_originalPath.isEmpty());
+	fixture.m_store.setAtomicWriter({});
+	QVERIFY(fixture.m_controller->saveExistingScreenshotEdit(
+		sessionKey, observationId, screenshotId, {stroke}, rendered, &editError
+	));
+	const auto& edited = session->m_observations.first().m_screenshots.first();
+	QCOMPARE(edited.m_revision, 1);
+	QCOMPARE(edited.m_path, QStringLiteral("screenshots/001.marked.png"));
+	QVERIFY(QFileInfo::exists(fixture.m_store.absoluteMediaPath(*session, edited.m_path)));
+	const QString statePath =
+		QDir(fixture.m_store.directoryFor(*session)).filePath(QStringLiteral("session.json"));
+	QFile file(statePath);
+	QVERIFY(file.open(QIODevice::ReadOnly));
+	const QJsonObject persisted = QJsonDocument::fromJson(file.readAll()).object();
+	const QJsonArray observations = persisted.value(QStringLiteral("observations")).toArray();
+	QCOMPARE(observations.size(), 1);
+	QCOMPARE(
+		observations.first()
+			.toObject()
+			.value(QStringLiteral("screenshots"))
+			.toArray()
+			.first()
+			.toObject()
+			.value(QStringLiteral("revision"))
+			.toInt(),
+		1
+	);
+}
+
+void SessionTest::observationTextSaveFailureRollsBackAndRetries()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	const auto capture = fixture.m_controller->execute(fixture.capture());
+	QVERIFY(capture.m_accepted);
+	QImage image(8, 8, QImage::Format_RGB32);
+	image.fill(Qt::green);
+	fixture.m_controller->completeCapture(
+		capture.m_payload.value(QStringLiteral("jobId")).toString(), image, QString()
+	);
+	QVERIFY(fixture.m_store.waitForWrites());
+	const QString sessionKey = QStringLiteral("demo/2026-12-28-001");
+	auto* session = fixture.m_store.session(sessionKey);
+	QVERIFY(session);
+	const QString observationId = session->m_observations.first().m_id;
+	fixture.m_store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated disk full");
+			}
+			return false;
+		}
+	);
+	QVERIFY(!fixture.m_controller->updateObservationText(
+		sessionKey,
+		observationId,
+		QStringLiteral("Edited transcript"),
+		QStringLiteral("Edited comment"),
+		QStringLiteral("Edited title")
+	));
+	auto& rolledBack = session->m_observations.first();
+	QVERIFY(rolledBack.m_editedTranscript.isEmpty());
+	QVERIFY(rolledBack.m_comments.isEmpty());
+	QVERIFY(rolledBack.m_title.isEmpty());
+	fixture.m_store.setAtomicWriter({});
+	QVERIFY(fixture.m_controller->updateObservationText(
+		sessionKey,
+		observationId,
+		QStringLiteral("Edited transcript"),
+		QStringLiteral("Edited comment"),
+		QStringLiteral("Edited title")
+	));
+	auto& updated = session->m_observations.first();
+	QCOMPARE(updated.m_editedTranscript, QStringLiteral("Edited transcript"));
+	QCOMPARE(updated.m_comments, QStringLiteral("Edited comment"));
+	QCOMPARE(updated.m_title, QStringLiteral("Edited title"));
+}
+
+void SessionTest::shutdownWaitsForDelayedWritesAndRecovers()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QSemaphore gate;
+	fixture.m_store.setAsyncWriteHook(
+		[&gate]()
+		{
+			gate.acquire();
+		}
+	);
+	const QString pendingPath =
+		QDir(fixture.m_store.outputDirectory()).filePath(QStringLiteral("pending.bin"));
+	bool wrote = false;
+	QString writeError;
+	fixture.m_store.writeBytesAsync(
+		pendingPath,
+		QByteArrayLiteral("payload"),
+		[&wrote, &writeError](bool ok, const QString& error)
+		{
+			wrote = ok;
+			writeError = error;
+		}
+	);
+	QCOMPARE(fixture.m_store.pendingWrites(), 1);
+	QStringList notifications;
+	QObject::connect(
+		fixture.m_controller.get(),
+		&deck::SessionController::notification,
+		[&notifications](const QString& text, const QString&)
+		{
+			notifications.append(text);
+		}
+	);
+	QVERIFY(!fixture.m_controller->shutdown(50));
+	QVERIFY(fixture.m_controller->isShuttingDown());
+	const auto rejected = fixture.m_controller->execute(fixture.command(deck::CommandType::Status));
+	QCOMPARE(rejected.m_statusCode, 503);
+	QVERIFY(notifications.join(QStringLiteral(" "))
+				.contains(QStringLiteral("Pending writes did not finish")));
+	gate.release();
+	QVERIFY(fixture.m_controller->shutdown(2000));
+	QVERIFY(fixture.m_store.waitForWrites(500));
+	QVERIFY(wrote);
+	QVERIFY(writeError.isEmpty());
+	QVERIFY(QFileInfo::exists(pendingPath));
+	fixture.m_store.setAsyncWriteHook({});
+	const auto* session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_status, deck::SessionStatus::Complete);
+	const QString outputDirectory = fixture.m_store.outputDirectory();
+	fixture.m_store.releaseWriterLock();
+	deck::SessionStore reopened;
+	QString error;
+	QVERIFY(reopened.setOutputDirectory(outputDirectory, &error));
+	QVERIFY2(reopened.acquireWriterLock(&error), qPrintable(error));
+	QVERIFY2(
+		reopened.recover(QStringLiteral("2026-12-30T00:00:00.000Z"), &error), qPrintable(error)
+	);
+	const auto* reloaded = reopened.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(reloaded);
+	QCOMPARE(reloaded->m_status, deck::SessionStatus::Complete);
+	reopened.releaseWriterLock();
+}
+
+void SessionTest::projectLifecycleRetiresIdsAndKeepsHistory()
+{
+	Fixture fixture(false, true);
+	QVERIFY(fixture.m_projectsStore.projects().isEmpty());
+
+	deck::ProjectConfig alpha;
+	alpha.m_id = QStringLiteral("alpha");
+	alpha.m_label = QStringLiteral("Alpha 游戏");
+	alpha.m_prompt = QStringLiteral("alpha prompt");
+	QVERIFY(fixture.m_controller->createProject(alpha).m_accepted);
+	QVERIFY(fixture.m_projectsStore.project(QStringLiteral("alpha")).has_value());
+
+	deck::CaptureBoundaryConfig boundary;
+	boundary.m_sourceKind = QStringLiteral("window");
+	boundary.m_sourceHint = QStringLiteral("Test Window");
+	boundary.m_pixelWidth = 800;
+	boundary.m_pixelHeight = 600;
+	boundary.m_scale = 1.0;
+	boundary.m_rectangle = QRect(10, 20, 300, 200);
+	fixture.m_projectsStore.setBoundary(QStringLiteral("alpha"), boundary);
+	QString error;
+	QVERIFY2(fixture.m_projectsStore.save(&error), qPrintable(error));
+
+	const auto started = fixture.m_controller->execute(fixture.start(QStringLiteral("alpha")));
+	QVERIFY(started.m_accepted);
+	const auto* active = fixture.m_controller->activeSession();
+	QVERIFY(active);
+	QCOMPARE(active->m_label, QStringLiteral("Alpha 游戏"));
+	QCOMPARE(active->m_projectPrompt, QStringLiteral("alpha prompt"));
+	QVERIFY(active->m_hasProjectPrompt);
+	const QString sessionDirectory = fixture.m_store.directoryFor(*active);
+	QVERIFY(QFileInfo::exists(QDir(sessionDirectory).filePath(QStringLiteral("session.json"))));
+
+	const auto blockedDelete = fixture.m_controller->removeProject(QStringLiteral("alpha"));
+	QCOMPARE(blockedDelete.m_statusCode, 409);
+	QVERIFY(blockedDelete.m_error.contains(QStringLiteral("active")));
+	deck::ProjectConfig renamed = alpha;
+	renamed.m_label = QStringLiteral("Alpha renamed");
+	renamed.m_prompt = QStringLiteral("new prompt");
+	const auto blockedUpdate = fixture.m_controller->updateProject(renamed);
+	QCOMPARE(blockedUpdate.m_statusCode, 409);
+	QVERIFY(blockedUpdate.m_error.contains(QStringLiteral("active")));
+	fixture.m_controller->setProjectDialogOpen(true);
+	const auto blockedStart = fixture.m_controller->execute(fixture.start(QStringLiteral("alpha")));
+	QCOMPARE(blockedStart.m_statusCode, 409);
+	QVERIFY(blockedStart.m_error.contains(QStringLiteral("dialog")));
+	fixture.m_controller->setProjectDialogOpen(false);
+
+	QVERIFY(fixture.m_controller->execute(fixture.end(QStringLiteral("alpha"))).m_accepted);
+	const auto updated = fixture.m_controller->updateProject(renamed);
+	QVERIFY2(updated.m_accepted, qPrintable(updated.m_error));
+	const auto* completed = fixture.m_store.session(QStringLiteral("alpha/2026-12-28-001"));
+	QVERIFY(completed);
+	QCOMPARE(completed->m_label, QStringLiteral("Alpha 游戏"));
+	QCOMPARE(completed->m_projectPrompt, QStringLiteral("alpha prompt"));
+	QVERIFY(QFileInfo::exists(QDir(sessionDirectory).filePath(QStringLiteral("session.json"))));
+
+	const auto removed = fixture.m_controller->removeProject(QStringLiteral("alpha"));
+	QVERIFY2(removed.m_accepted, qPrintable(removed.m_error));
+	QVERIFY(!fixture.m_projectsStore.project(QStringLiteral("alpha")).has_value());
+	QVERIFY(fixture.m_projectsStore.retiredProjectIds().contains(QStringLiteral("alpha")));
+	QVERIFY(!fixture.m_projectsStore.boundary(QStringLiteral("alpha")).has_value());
+	QVERIFY(QFileInfo::exists(QDir(sessionDirectory).filePath(QStringLiteral("session.json"))));
+	const auto retiredReuse = fixture.m_controller->createProject(alpha);
+	QCOMPARE(retiredReuse.m_statusCode, 409);
+	QVERIFY(retiredReuse.m_error.contains(QStringLiteral("retired")));
+
+	deck::ProjectConfig beta;
+	beta.m_id = QStringLiteral("beta");
+	beta.m_label = QStringLiteral("Beta");
+	QVERIFY(fixture.m_controller->createProject(beta).m_accepted);
+	const QString configPath = fixture.m_projectsStore.configPath();
+	deck::ProjectStore reloaded;
+	QVERIFY2(reloaded.load(configPath, &error), qPrintable(error));
+	QVERIFY(reloaded.project(QStringLiteral("beta")).has_value());
+	QVERIFY(!reloaded.project(QStringLiteral("alpha")).has_value());
+	QVERIFY(reloaded.retiredProjectIds().contains(QStringLiteral("alpha")));
+	const auto history = deck::SessionReader::readAll(reloaded.outputDirectory());
+	bool foundAlpha = false;
+	for (const auto& entry : history)
+	{
+		if (entry.m_state.key() == QStringLiteral("alpha/2026-12-28-001"))
+		{
+			foundAlpha = true;
+		}
+	}
+	QVERIFY(foundAlpha);
+
+	QVERIFY(fixture.m_controller->removeProject(QStringLiteral("beta")).m_accepted);
+	deck::ProjectStore emptyReloaded;
+	QVERIFY2(emptyReloaded.load(configPath, &error), qPrintable(error));
+	QVERIFY(emptyReloaded.projects().isEmpty());
+	QVERIFY(emptyReloaded.retiredProjectIds().contains(QStringLiteral("alpha")));
+	QVERIFY(emptyReloaded.retiredProjectIds().contains(QStringLiteral("beta")));
+	QVERIFY(QFileInfo::exists(QDir(sessionDirectory).filePath(QStringLiteral("session.json"))));
+	const auto staleStart = fixture.m_controller->execute(fixture.start(QStringLiteral("alpha")));
+	QCOMPARE(staleStart.m_statusCode, 400);
+	QCOMPARE(staleStart.m_error, QStringLiteral("Unknown project"));
+}
+
+void SessionTest::projectValidationBoundariesAndUnknownSettings()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	QFile configFile(root.filePath(QStringLiteral("config.json")));
+	QVERIFY(configFile.open(QIODevice::WriteOnly));
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	QJsonObject projects;
+	QJsonObject one = projectObject(QStringLiteral("One"));
+	one.insert(QStringLiteral("customProjectFlag"), true);
+	projects.insert(QStringLiteral("one"), one);
+	deck::ProjectConfig oneConfig;
+	oneConfig.m_id = QStringLiteral("one");
+	oneConfig.m_label = QStringLiteral("One");
+	QJsonObject two = projectObject(QStringLiteral("Two"));
+	two.insert(QStringLiteral("customProjectFlag"), true);
+	projects.insert(QStringLiteral("two"), two);
+	config.insert(QStringLiteral("projects"), projects);
+	QJsonObject recording;
+	recording.insert(QStringLiteral("maxSeconds"), 600);
+	recording.insert(QStringLiteral("customRecordingFlag"), QStringLiteral("keep"));
+	config.insert(QStringLiteral("recording"), recording);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("customWhisperFlag"), 7);
+	config.insert(QStringLiteral("whisper"), whisper);
+	config.insert(QStringLiteral("customSetting"), QJsonObject{{QStringLiteral("keep"), true}});
+	QJsonObject boundaries;
+	deck::CaptureBoundaryConfig oneBoundary;
+	oneBoundary.m_sourceKind = QStringLiteral("window");
+	oneBoundary.m_sourceHint = QStringLiteral("One Window");
+	oneBoundary.m_pixelWidth = 640;
+	oneBoundary.m_pixelHeight = 480;
+	oneBoundary.m_rectangle = QRect(0, 0, 320, 240);
+	deck::CaptureBoundaryConfig twoBoundary;
+	twoBoundary.m_sourceKind = QStringLiteral("display");
+	twoBoundary.m_sourceHint = QStringLiteral("Second Display");
+	twoBoundary.m_pixelWidth = 1920;
+	twoBoundary.m_pixelHeight = 1080;
+	twoBoundary.m_rectangle = QRect(100, 100, 800, 600);
+	boundaries.insert(QStringLiteral("one"), oneBoundary.toJson());
+	boundaries.insert(QStringLiteral("two"), twoBoundary.toJson());
+	config.insert(QStringLiteral("captureBoundaries"), boundaries);
+	configFile.write(QJsonDocument(config).toJson());
+	configFile.close();
+
+	deck::ProjectStore store;
+	QString error;
+	QVERIFY2(store.load(configFile.fileName(), &error), qPrintable(error));
+	QVERIFY(store.boundary(QStringLiteral("one")).has_value());
+	QVERIFY(store.boundary(QStringLiteral("two")).has_value());
+
+	deck::ProjectConfig reserved;
+	reserved.m_id = QStringLiteral("con");
+	reserved.m_label = QStringLiteral("Reserved");
+	QVERIFY(!store.createProject(reserved, &error));
+	QVERIFY(error.contains(QStringLiteral("reserved")));
+	deck::ProjectConfig invalid;
+	invalid.m_id = QStringLiteral("Upper");
+	invalid.m_label = QStringLiteral("Invalid");
+	QVERIFY(!store.createProject(invalid, &error));
+	QVERIFY(!store.createProject(oneConfig, &error));
+	QVERIFY(error.contains(QStringLiteral("exists")));
+
+	deck::ProjectConfig unicode;
+	unicode.m_id = QStringLiteral("unicode");
+	unicode.m_label = QStringLiteral("游戏测试 🎮");
+	QVERIFY2(store.createProject(unicode, &error), qPrintable(error));
+	QCOMPARE(store.project(QStringLiteral("unicode"))->m_label, QStringLiteral("游戏测试 🎮"));
+	QVERIFY(store.project(QStringLiteral("unicode"))->m_repo.isEmpty());
+
+	QFile configRead(configFile.fileName());
+	QVERIFY(configRead.open(QIODevice::ReadOnly));
+	const QByteArray beforeFailure = configRead.readAll();
+	configRead.close();
+	store.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated config failure");
+			}
+			return false;
+		}
+	);
+	deck::ProjectConfig four;
+	four.m_id = QStringLiteral("four");
+	four.m_label = QStringLiteral("Four");
+	QVERIFY(!store.createProject(four, &error));
+	QVERIFY(error.contains(QStringLiteral("Simulated config failure")));
+	QVERIFY(!store.project(QStringLiteral("four")).has_value());
+	deck::ProjectConfig renamedTwo;
+	renamedTwo.m_id = QStringLiteral("two");
+	renamedTwo.m_label = QStringLiteral("Renamed Two");
+	QVERIFY(!store.updateProject(renamedTwo, true, &error));
+	QVERIFY(store.project(QStringLiteral("two"))->m_label == QStringLiteral("Two"));
+	QVERIFY(store.boundary(QStringLiteral("two")).has_value());
+	QVERIFY(!store.removeProject(QStringLiteral("two"), &error));
+	QVERIFY(store.project(QStringLiteral("two")).has_value());
+	QVERIFY(!store.retiredProjectIds().contains(QStringLiteral("two")));
+	QFile unchanged(configFile.fileName());
+	QVERIFY(unchanged.open(QIODevice::ReadOnly));
+	QCOMPARE(unchanged.readAll(), beforeFailure);
+	unchanged.close();
+
+	store.setAtomicWriter({});
+	QVERIFY2(store.updateProject(renamedTwo, false, &error), qPrintable(error));
+	QCOMPARE(store.project(QStringLiteral("two"))->m_label, QStringLiteral("Renamed Two"));
+	QVERIFY(store.updateProject(oneConfig, false, &error));
+	QVERIFY(store.boundary(QStringLiteral("one")).has_value());
+	QVERIFY(store.boundary(QStringLiteral("two")).has_value());
+	QVERIFY2(store.removeProject(QStringLiteral("one"), &error), qPrintable(error));
+	QVERIFY(!store.boundary(QStringLiteral("one")).has_value());
+	QVERIFY(store.boundary(QStringLiteral("two")).has_value());
+	QVERIFY2(store.createProject(four, &error), qPrintable(error));
+
+	deck::ProjectStore reloaded;
+	QVERIFY2(reloaded.load(configFile.fileName(), &error), qPrintable(error));
+	QVERIFY(reloaded.project(QStringLiteral("two")).has_value());
+	QVERIFY(reloaded.project(QStringLiteral("two"))->m_label == QStringLiteral("Renamed Two"));
+	QVERIFY(reloaded.project(QStringLiteral("unicode")).has_value());
+	QVERIFY(reloaded.project(QStringLiteral("four")).has_value());
+	QVERIFY(!reloaded.project(QStringLiteral("one")).has_value());
+	QVERIFY(reloaded.boundary(QStringLiteral("two")).has_value());
+	QCOMPARE(
+		reloaded.boundary(QStringLiteral("two"))->m_sourceHint, QStringLiteral("Second Display")
+	);
+	QJsonObject reloadedRoot;
+	QFile saved(configFile.fileName());
+	QVERIFY(saved.open(QIODevice::ReadOnly));
+	reloadedRoot = QJsonDocument::fromJson(saved.readAll()).object();
+	QVERIFY(reloadedRoot.value(QStringLiteral("customSetting"))
+				.toObject()
+				.value(QStringLiteral("keep"))
+				.toBool());
+	QCOMPARE(
+		reloadedRoot.value(QStringLiteral("recording"))
+			.toObject()
+			.value(QStringLiteral("customRecordingFlag"))
+			.toString(),
+		QStringLiteral("keep")
+	);
+	QCOMPARE(
+		reloadedRoot.value(QStringLiteral("whisper"))
+			.toObject()
+			.value(QStringLiteral("customWhisperFlag"))
+			.toInt(),
+		7
+	);
+	QVERIFY(reloadedRoot.value(QStringLiteral("projects"))
+				.toObject()
+				.value(QStringLiteral("two"))
+				.toObject()
+				.value(QStringLiteral("customProjectFlag"))
+				.toBool());
+	QVERIFY(reloadedRoot.value(QStringLiteral("projects"))
+				.toObject()
+				.value(QStringLiteral("two"))
+				.toObject()
+				.contains(QStringLiteral("label")));
+}
+
+void SessionTest::retainedPromptUsedOnRetryAfterProjectEdit()
+{
+	Fixture fixture;
+	deck::ProjectConfig demo;
+	demo.m_id = QStringLiteral("demo");
+	demo.m_label = QStringLiteral("Demo");
+	demo.m_prompt = QStringLiteral("first prompt");
+	QVERIFY(fixture.m_controller->updateProject(demo).m_accepted);
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QVERIFY(fixture.m_controller->execute(fixture.toggle()).m_accepted);
+	const QString recordingJob = fixture.m_activeRecordingJob;
+	fixture.m_controller->completeRecording(recordingJob, true, QString());
+	QCOMPARE(fixture.m_transcriptions.size(), 1);
+	const QString firstTranscription = fixture.m_transcriptions.firstKey();
+	QCOMPARE(fixture.m_transcriptions.first().m_prompt, QStringLiteral("first prompt"));
+	fixture.m_controller->completeTranscription(
+		firstTranscription, deck::TranscriptResult{}, QStringLiteral("simulated failure")
+	);
+	auto* session = fixture.m_store.session(QStringLiteral("demo/2026-12-28-001"));
+	QVERIFY(session);
+	QCOMPARE(session->m_observations.first().m_transcriptStatus, QStringLiteral("failed"));
+	QVERIFY(fixture.m_controller->execute(fixture.end()).m_accepted);
+
+	demo.m_label = QStringLiteral("Demo renamed");
+	demo.m_prompt = QStringLiteral("second prompt");
+	QVERIFY(fixture.m_controller->updateProject(demo).m_accepted);
+	deck::Command retry;
+	retry.m_requestId = QStringLiteral("retry-prompt");
+	retry.m_type = deck::CommandType::RetryTranscription;
+	retry.m_project = QStringLiteral("demo");
+	retry.m_sessionId = QStringLiteral("2026-12-28-001");
+	retry.m_observationId = QStringLiteral("001");
+	const auto retried = fixture.m_controller->execute(retry);
+	QVERIFY2(retried.m_accepted, qPrintable(retried.m_error));
+	QCOMPARE(fixture.m_transcriptions.size(), 2);
+	QCOMPARE(fixture.m_transcriptions.last().m_prompt, QStringLiteral("first prompt"));
+
+	QJsonObject oldJson = session->toJson();
+	oldJson.remove(QStringLiteral("projectPrompt"));
+	const deck::SessionState legacy = deck::SessionState::fromJson(oldJson);
+	QVERIFY(!legacy.m_hasProjectPrompt);
+	QVERIFY(legacy.m_projectPrompt.isEmpty());
 }
 
 void SessionTest::gitProviderReportsMissingGitExplicitly()
