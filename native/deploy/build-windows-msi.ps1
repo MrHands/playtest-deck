@@ -129,7 +129,9 @@ $wxs = @"
     Scope="perUser"
     InstallerVersion="500"
     Compressed="yes">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of Playtest Deck is already installed." />
+    <MajorUpgrade
+      AllowSameVersionUpgrades="yes"
+      DowngradeErrorMessage="A newer version of Playtest Deck is already installed." />
     <MediaTemplate EmbedCab="yes" />
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">

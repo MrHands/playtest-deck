@@ -1071,4 +1071,33 @@ void SessionTest::gitProviderReportsMissingGitExplicitly()
 	QVERIFY(captured.value(QStringLiteral("error")).toString().contains(QStringLiteral("Git")));
 }
 
+void SessionTest::projectStoreEnsuresDefaultProject()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	const QString configPath = writeConfig(root, QJsonObject());
+	deck::ProjectStore store;
+	QString error;
+	QVERIFY2(store.load(configPath, &error), qPrintable(error));
+	QVERIFY(store.projects().isEmpty());
+	store.ensureDefaultProject();
+	const auto project = store.project(QStringLiteral("demo"));
+	QVERIFY(project.has_value());
+	QCOMPARE(project->m_label, QStringLiteral("Demo"));
+	QVERIFY2(store.save(&error), qPrintable(error));
+	deck::ProjectStore reloaded;
+	QVERIFY2(reloaded.load(configPath, &error), qPrintable(error));
+	QVERIFY(reloaded.project(QStringLiteral("demo")).has_value());
+	QVERIFY(QDir(root).mkpath(QStringLiteral("custom")));
+	QJsonObject custom;
+	custom.insert(QStringLiteral("other"), projectObject(QStringLiteral("Other")));
+	const QString customPath = writeConfig(QDir(root.filePath(QStringLiteral("custom"))), custom);
+	deck::ProjectStore customStore;
+	QVERIFY2(customStore.load(customPath, &error), qPrintable(error));
+	customStore.ensureDefaultProject();
+	QVERIFY(customStore.project(QStringLiteral("other")).has_value());
+	QVERIFY(!customStore.project(QStringLiteral("demo")).has_value());
+}
+
 QTEST_MAIN(SessionTest)

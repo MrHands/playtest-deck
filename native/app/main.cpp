@@ -59,7 +59,11 @@ namespace
 		QDir().mkpath(QFileInfo(path).absolutePath());
 		QJsonObject config;
 		config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
-		config.insert(QStringLiteral("projects"), QJsonObject());
+		QJsonObject projects;
+		QJsonObject project;
+		project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+		projects.insert(QStringLiteral("demo"), project);
+		config.insert(QStringLiteral("projects"), projects);
 		QJsonObject recording;
 		recording.insert(QStringLiteral("maxSeconds"), 600);
 		config.insert(QStringLiteral("recording"), recording);
@@ -148,6 +152,20 @@ int main(int argc, char** argv)
 				);
 				return 1;
 			}
+		}
+	}
+
+	if (projects.projects().isEmpty())
+	{
+		projects.ensureDefaultProject();
+		QString saveError;
+		if (!projects.save(&saveError))
+		{
+			QMessageBox::warning(
+				nullptr,
+				QStringLiteral("Playtest Deck configuration"),
+				QStringLiteral("Could not save the default project:\n") + saveError
+			);
 		}
 	}
 

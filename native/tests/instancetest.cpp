@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
@@ -232,6 +233,53 @@ void InstanceTest::trayFallbackKeepsWindowUsable()
 		QTRY_COMPARE(quitRequested.count(), 1);
 	}
 	window.prepareQuit();
+}
+
+void InstanceTest::diagnosticsSetupUsesInstalledWorkerLayout()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QString venvDirectory = QDir(temporary.path()).filePath(QStringLiteral("worker venv"));
+#ifdef Q_OS_WIN
+	const QString python = QDir(venvDirectory).filePath(QStringLiteral("Scripts/python.exe"));
+#else
+	const QString python = QDir(venvDirectory).filePath(QStringLiteral("bin/python"));
+#endif
+	QJsonObject project;
+	project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+	QJsonObject projects;
+	projects.insert(QStringLiteral("demo"), project);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("python"), python);
+	QJsonObject recording;
+	recording.insert(QStringLiteral("maxSeconds"), 30);
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	config.insert(QStringLiteral("projects"), projects);
+	config.insert(QStringLiteral("recording"), recording);
+	config.insert(QStringLiteral("whisper"), whisper);
+	const QString configPath = QDir(temporary.path()).filePath(QStringLiteral("config.json"));
+	QFile file(configPath);
+	QVERIFY(file.open(QIODevice::WriteOnly));
+	file.write(QJsonDocument(config).toJson());
+	file.close();
+	deck::ProjectStore store;
+	QString error;
+	QVERIFY2(store.load(configPath, &error), qPrintable(error));
+
+	DiagnosticsDialog dialog(&store, {}, {}, nullptr);
+	QPlainTextEdit* setup = nullptr;
+	for (QPlainTextEdit* edit : dialog.findChildren<QPlainTextEdit*>())
+	{
+		setup = edit;
+	}
+	QVERIFY(setup);
+	const QString text = setup->toPlainText();
+	QVERIFY(text.contains(QStringLiteral("-m venv")));
+	QVERIFY(text.contains(QDir::toNativeSeparators(venvDirectory)));
+	QVERIFY(text.contains(QStringLiteral("requirements.txt")));
+	QVERIFY(text.contains(QStringLiteral("worker.py")));
+	QVERIFY(!text.startsWith(QStringLiteral("\"") + QDir::toNativeSeparators(python)));
 }
 
 QTEST_MAIN(InstanceTest)

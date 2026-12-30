@@ -9,5 +9,6 @@ private slots:
 	void secondLaunchActivatesOwnerWithoutReplacingIt();
 	void requestsAreBoundedValidatedAndIdempotent();
 	void diagnosticsDialogGeneratesLaunchersForAllProjects();
+	void diagnosticsSetupUsesInstalledWorkerLayout();
 	void trayFallbackKeepsWindowUsable();
 };

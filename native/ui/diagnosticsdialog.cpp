@@ -111,19 +111,45 @@ QString DiagnosticsDialog::workerScriptPath() const
 
 QString DiagnosticsDialog::setupCommand() const
 {
+	const QString script = workerScriptPath();
+	const QString requirements =
+		QFileInfo(script).absoluteDir().filePath(QStringLiteral("requirements.txt"));
 	const QString python = m_projects->whisper().m_python;
-	const QString venv = QDir(QDir::current()).absoluteFilePath(QStringLiteral("playtest/.venv"));
-	const QString venvPython =
+	QString venvDirectory = deck::ProjectStore::defaultWorkerVenvDirectory();
+	const QFileInfo pythonInfo(python);
+	if (pythonInfo.isAbsolute())
+	{
+		const QString pythonDirectory = pythonInfo.absolutePath();
+		const QString directoryName = QFileInfo(pythonDirectory).fileName();
+		if (directoryName.compare(QStringLiteral("Scripts"), Qt::CaseInsensitive) == 0 ||
+			directoryName == QStringLiteral("bin"))
+		{
+			venvDirectory = QFileInfo(pythonDirectory).absolutePath();
+		}
+	}
 #ifdef Q_OS_WIN
-		QDir(venv).filePath(QStringLiteral("Scripts/python.exe"));
+	const QString basePython = QStringLiteral("py -3.12");
+	const QString venvPython = QDir(venvDirectory).filePath(QStringLiteral("Scripts/python.exe"));
 #else
-		QDir(venv).filePath(QStringLiteral("bin/python"));
+	const QString basePython = QStringLiteral("python3");
+	const QString venvPython = QDir(venvDirectory).filePath(QStringLiteral("bin/python"));
 #endif
+	const auto quoted = [](const QString& path)
+	{
+		return QStringLiteral("\"") + QDir::toNativeSeparators(path) + QStringLiteral("\"");
+	};
 	return QStringLiteral("%1 -m venv %2\n"
-						  "%3 -m pip install -r playtest/requirements.txt\n"
+						  "%3 -m pip install -r %4\n"
 						  "# Explicit model download (separate opt-in action):\n"
-						  "# %3 playtest/worker.py --download --model %4\n")
-		.arg(python, venv, venvPython, m_projects->whisper().m_model);
+						  "# %3 %5 --download --model %6\n")
+		.arg(
+			basePython,
+			quoted(venvDirectory),
+			quoted(venvPython),
+			quoted(requirements),
+			quoted(script),
+			m_projects->whisper().m_model
+		);
 }
 
 void DiagnosticsDialog::refresh()
@@ -223,13 +249,23 @@ void DiagnosticsDialog::checkWorker()
 		m_workerResult->setText(QStringLiteral("Worker script is missing: ") + script);
 		return;
 	}
+	const QString python = m_projects->whisper().m_python;
+	const QFileInfo pythonInfo(python);
+	if (pythonInfo.isAbsolute() && !pythonInfo.exists())
+	{
+		m_workerResult->setText(
+			QStringLiteral("Worker Python is missing: ") + QDir::toNativeSeparators(python) +
+			QStringLiteral("\nRun the setup commands below.")
+		);
+		return;
+	}
 	m_check->setEnabled(false);
 	m_workerResult->setText(QStringLiteral("Checking worker offline…"));
 	QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
 	environment.insert(QStringLiteral("HF_HUB_OFFLINE"), QStringLiteral("1"));
 	m_process->setProcessEnvironment(environment);
 	m_process->start(
-		m_projects->whisper().m_python,
+		python,
 		{QStringLiteral("-c"),
 		 QStringLiteral(
 			 "import faster_whisper, av; print('faster-whisper ' + faster_whisper.__version__)"

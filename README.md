@@ -57,6 +57,18 @@ ffmpeg -list_devices true -f dshow -i dummy
 Copy the exact microphone name into recording.windowsDevice. The last command may exit with an error
 after listing devices. Restart with `npm start`.
 
+## Native app first run
+
+The MSI or portable package creates `%APPDATA%\PlaytestDeck\PlaytestDeck\config.json` on first
+launch. When `projects` is empty, the app adds a default `demo` project (label `Demo`) and saves it,
+so **Start session** is usable immediately; existing empty configs are migrated the same way. Add or
+replace projects under `projects` with lowercase slug keys and a `label` (optionally `repo` and
+`prompt`), then restart the app. Output defaults to `sessions` beside the config; `Settings` open
+the Diagnostics dialog with the active paths, worker setup commands and MiraBox launcher generation.
+Screenshots work without Python; for voice notes run the reproducible worker setup commands there,
+creating the venv at `%LOCALAPPDATA%\PlaytestDeck\PlaytestDeck\worker-venv`, then run the explicit
+model download. `Check worker offline` reports a missing Python path clearly.
+
 ## MiraBox setup
 
 ### Native app (recommended)

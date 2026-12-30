@@ -61,7 +61,9 @@ namespace deck
 		static bool validId(const QString& value);
 		static QString defaultDataDirectory();
 		static QString defaultConfigPath(const QString& dataDirectory);
+		static QString defaultWorkerVenvDirectory();
 
+		void ensureDefaultProject();
 		bool load(const QString& file, QString* error = nullptr);
 		bool loadLegacy(
 			const QString& legacyFile, const QString& dataDirectory, QString* error = nullptr

@@ -34,7 +34,12 @@ namespace deck
 			{
 				return QDir::cleanPath(packaged);
 			}
-			return local;
+			const QString venv = ProjectStore::defaultWorkerVenvDirectory();
+#ifdef Q_OS_WIN
+			return QDir(venv).filePath(QStringLiteral("Scripts/python.exe"));
+#else
+			return QDir(venv).filePath(QStringLiteral("bin/python"));
+#endif
 		}
 
 		bool readInteger(
@@ -127,6 +132,30 @@ namespace deck
 	QString ProjectStore::defaultConfigPath(const QString& dataDirectory)
 	{
 		return QDir(dataDirectory).absoluteFilePath(QStringLiteral("config.json"));
+	}
+
+	QString ProjectStore::defaultWorkerVenvDirectory()
+	{
+		const QString location =
+			QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation);
+		if (!location.isEmpty())
+		{
+			return QDir(location).absoluteFilePath(QStringLiteral("worker-venv"));
+		}
+		return QDir::home().absoluteFilePath(QStringLiteral(".local/share/PlaytestDeck/worker-venv")
+		);
+	}
+
+	void ProjectStore::ensureDefaultProject()
+	{
+		if (!m_projects.isEmpty())
+		{
+			return;
+		}
+		ProjectConfig project;
+		project.m_id = QStringLiteral("demo");
+		project.m_label = QStringLiteral("Demo");
+		m_projects.insert(project.m_id, project);
 	}
 
 	bool ProjectStore::load(const QString& file, QString* error)

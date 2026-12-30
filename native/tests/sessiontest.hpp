@@ -19,6 +19,7 @@ private slots:
 	void cancelledDrawDropsOnlyDraftAndKeepsIdsUnique();
 	void idempotentRequestIdsDoNotRetoggle();
 	void projectStoreValidationAndLegacyIsolation();
+	void projectStoreEnsuresDefaultProject();
 	void projectBoundariesPersist();
 	void sessionStoreSingleWriterLock();
 	void recoveryRepairsPendingWorkAndLeavesLegacyUntouched();
