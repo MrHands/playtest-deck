@@ -1573,9 +1573,10 @@ void SessionTest::projectLifecycleRetiresIdsAndKeepsHistory()
 	deck::ProjectConfig renamed = alpha;
 	renamed.m_label = QStringLiteral("Alpha renamed");
 	renamed.m_prompt = QStringLiteral("new prompt");
-	const auto blockedUpdate = fixture.m_controller->updateProject(renamed);
-	QCOMPARE(blockedUpdate.m_statusCode, 409);
-	QVERIFY(blockedUpdate.m_error.contains(QStringLiteral("active")));
+	const auto updatedDuringSession = fixture.m_controller->updateProject(renamed);
+	QVERIFY2(updatedDuringSession.m_accepted, qPrintable(updatedDuringSession.m_error));
+	QCOMPARE(active->m_label, QStringLiteral("Alpha 游戏"));
+	QCOMPARE(active->m_projectPrompt, QStringLiteral("alpha prompt"));
 	fixture.m_controller->setProjectDialogOpen(true);
 	const auto blockedStart = fixture.m_controller->execute(fixture.start(QStringLiteral("alpha")));
 	QCOMPARE(blockedStart.m_statusCode, 409);
@@ -2027,6 +2028,294 @@ void SessionTest::projectStoreEnsuresDefaultProject()
 	customStore.ensureDefaultProject();
 	QVERIFY(customStore.project(QStringLiteral("other")).has_value());
 	QVERIFY(!customStore.project(QStringLiteral("demo")).has_value());
+}
+
+void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	const QJsonObject projects{
+		{QStringLiteral("ssrd"), projectObject(QStringLiteral("SSRD"))},
+		{QStringLiteral("other"), projectObject(QStringLiteral("Other"))}
+	};
+	const QString configPath = writeConfig(root, projects);
+	deck::ProjectStore projectsStore;
+	QString error;
+	QVERIFY2(projectsStore.load(configPath, &error), qPrintable(error));
+	const QDir sessions(projectsStore.outputDirectory());
+	const auto writeSession = [&](const QString& project, const QString& id, const QJsonObject& object)
+	{
+		const QDir directory(sessions.filePath(project + QLatin1Char('/') + id));
+		QVERIFY(QDir().mkpath(directory.path()));
+		QFile file(directory.filePath(QStringLiteral("session.json")));
+		QVERIFY(file.open(QIODevice::WriteOnly));
+		file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
+		file.close();
+	};
+	const auto sessionObject = [](const QString& project, const QString& id, const QString& started,
+								  const QJsonArray& jobs)
+	{
+		QJsonObject object;
+		object.insert(QStringLiteral("schema"), 3);
+		object.insert(QStringLiteral("project"), project);
+		object.insert(QStringLiteral("id"), id);
+		object.insert(QStringLiteral("label"), project == QStringLiteral("ssrd")
+				? QStringLiteral("SSRD")
+				: QStringLiteral("Other"));
+		object.insert(QStringLiteral("startedAt"), started);
+		object.insert(QStringLiteral("endedAt"), started);
+		object.insert(QStringLiteral("completedAt"), started);
+		object.insert(QStringLiteral("status"), QStringLiteral("complete"));
+		object.insert(QStringLiteral("gitStatus"), QStringLiteral("pending"));
+		object.insert(QStringLiteral("observations"), QJsonArray());
+		object.insert(QStringLiteral("drafts"), QJsonArray());
+		object.insert(QStringLiteral("pendingJobs"), jobs);
+		object.insert(QStringLiteral("nextSequence"), 1);
+		object.insert(QStringLiteral("nextObservationNumber"), 1);
+		object.insert(QStringLiteral("nextMediaNumber"), 1);
+		object.insert(QStringLiteral("nextJobNumber"), 2);
+		object.insert(QStringLiteral("nextDraftNumber"), 1);
+		return object;
+	};
+	const QJsonArray pendingGit{QJsonObject{
+		{QStringLiteral("id"), QStringLiteral("job-0001")},
+		{QStringLiteral("sequence"), 1},
+		{QStringLiteral("kind"), QStringLiteral("git")},
+		{QStringLiteral("status"), QStringLiteral("pending")}
+	}};
+	writeSession(
+		QStringLiteral("ssrd"),
+		QStringLiteral("2026-12-27-001"),
+		sessionObject(
+			QStringLiteral("ssrd"),
+			QStringLiteral("2026-12-27-001"),
+			QStringLiteral("2026-12-27T09:00:00.000Z"),
+			pendingGit
+		)
+	);
+	writeSession(
+		QStringLiteral("ssrd"),
+		QStringLiteral("2026-12-28-001"),
+		sessionObject(
+			QStringLiteral("ssrd"),
+			QStringLiteral("2026-12-28-001"),
+			QStringLiteral("2026-12-28T09:00:00.000Z"),
+			QJsonArray()
+		)
+	);
+	writeSession(
+		QStringLiteral("other"),
+		QStringLiteral("2026-12-27-001"),
+		sessionObject(
+			QStringLiteral("other"),
+			QStringLiteral("2026-12-27-001"),
+			QStringLiteral("2026-12-27T09:00:00.000Z"),
+			pendingGit
+		)
+	);
+	const QString oldPath = sessions.filePath(QStringLiteral("ssrd/2026-12-27-001/session.json"));
+	QFile oldFile(oldPath);
+	QVERIFY(oldFile.open(QIODevice::ReadOnly));
+	const QByteArray oldBytes = oldFile.readAll();
+	oldFile.close();
+
+	deck::CaptureBoundaryConfig initial;
+	initial.m_sourceKind = QStringLiteral("window");
+	initial.m_sourceHint = QStringLiteral("Firefox");
+	initial.m_pixelWidth = 800;
+	initial.m_pixelHeight = 600;
+	initial.m_scale = 1.0;
+	initial.m_rectangle = QRect(0, 0, 800, 600);
+	initial.m_fullWindow = true;
+	projectsStore.setBoundary(QStringLiteral("ssrd"), initial);
+	QVERIFY2(projectsStore.save(&error), qPrintable(error));
+
+	deck::SessionStore store;
+	QVERIFY2(store.setOutputDirectory(sessions.path(), &error), qPrintable(error));
+	QVERIFY2(store.acquireWriterLock(&error), qPrintable(error));
+	QVERIFY2(store.recover(QStringLiteral("2026-12-28T00:00:00.000Z"), &error), qPrintable(error));
+	deck::SessionController controller(&projectsStore, &store);
+
+	const QJsonObject status = controller.statusJson();
+	QCOMPARE(status.value(QStringLiteral("pending")).toInt(), 0);
+	QCOMPARE(
+		status.value(QStringLiteral("latest")).toObject().value(QStringLiteral("pending")).toInt(),
+		0
+	);
+	QVERIFY(!controller.projectConflict(
+		QStringLiteral("ssrd"), deck::ProjectAction::EditMetadata
+	).m_blocked);
+	QVERIFY(!controller.projectConflict(
+		QStringLiteral("ssrd"), deck::ProjectAction::SetBoundary
+	).m_blocked);
+	QVERIFY(!controller.projectConflict(
+		QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary
+	).m_blocked);
+	const deck::ProjectConflict removeConflict =
+		controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::RemoveProject);
+	QVERIFY(removeConflict.m_blocked);
+	QCOMPARE(removeConflict.m_jobKind, QStringLiteral("git"));
+	QCOMPARE(removeConflict.m_sessionId, QStringLiteral("2026-12-27-001"));
+	QVERIFY(removeConflict.m_orphaned);
+	QVERIFY(removeConflict.m_reason.contains(QStringLiteral("Git details")));
+	const deck::ProjectConflict otherConflict =
+		controller.projectConflict(QStringLiteral("other"), deck::ProjectAction::RemoveProject);
+	QVERIFY(otherConflict.m_blocked);
+	QVERIFY(otherConflict.m_orphaned);
+	QCOMPARE(otherConflict.m_jobKind, QStringLiteral("git"));
+	QVERIFY(!controller.projectConflict(
+		QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary
+	).m_blocked);
+
+	deck::ProjectConfig renamed = *projectsStore.project(QStringLiteral("ssrd"));
+	renamed.m_label = QStringLiteral("SSRD renamed");
+	const auto updated = controller.updateProject(renamed);
+	QVERIFY2(updated.m_accepted, qPrintable(updated.m_error));
+	QCOMPARE(
+		projectsStore.project(QStringLiteral("ssrd"))->m_label, QStringLiteral("SSRD renamed")
+	);
+	deck::CaptureBoundaryConfig replacement = initial;
+	replacement.m_sourceHint = QStringLiteral("Replacement");
+	QVERIFY2(
+		controller.setProjectBoundary(QStringLiteral("ssrd"), replacement, std::nullopt, &error),
+		qPrintable(error)
+	);
+	QVERIFY(projectsStore.boundary(QStringLiteral("ssrd")).has_value());
+	QCOMPARE(
+		projectsStore.boundary(QStringLiteral("ssrd"))->m_sourceHint,
+		QStringLiteral("Replacement")
+	);
+	QVERIFY2(
+		controller.clearProjectBoundary(QStringLiteral("ssrd"), &error), qPrintable(error)
+	);
+	QVERIFY(!projectsStore.boundary(QStringLiteral("ssrd")).has_value());
+	const auto removed = controller.removeProject(QStringLiteral("ssrd"));
+	QCOMPARE(removed.m_statusCode, 409);
+	QVERIFY(QFileInfo::exists(oldPath));
+	QFile after(oldPath);
+	QVERIFY(after.open(QIODevice::ReadOnly));
+	QCOMPARE(after.readAll(), oldBytes);
+
+	const QJsonArray activity = controller.projectActivity();
+	bool foundOrphaned = false;
+	for (const QJsonValue& value : activity)
+	{
+		const QJsonObject record = value.toObject();
+		if (record.value(QStringLiteral("project")).toString() == QStringLiteral("ssrd") &&
+			record.value(QStringLiteral("jobId")).toString() == QStringLiteral("job-0001"))
+		{
+			foundOrphaned = true;
+			QCOMPARE(record.value(QStringLiteral("state")).toString(), QStringLiteral("orphaned"));
+			QVERIFY(record.value(QStringLiteral("orphaned")).toBool());
+		}
+	}
+	QVERIFY(foundOrphaned);
+}
+
+void SessionTest::projectConflictKeepsLiveGitAndRecoveryProtected()
+{
+	Fixture fixture(true);
+	const auto project = fixture.m_projectsStore.project(QStringLiteral("repo"));
+	QVERIFY(project.has_value());
+	const QString originalRepo = project->m_repo;
+	const QString originalPrompt = project->m_prompt;
+	QVERIFY(fixture.m_controller->execute(fixture.start(QStringLiteral("repo"))).m_accepted);
+	QVERIFY(!fixture.m_gitRequests.isEmpty());
+	const QString gitJobId = fixture.m_gitRequests.takeFirst();
+	const auto* active = fixture.m_controller->activeSession();
+	QVERIFY(active);
+	QVERIFY(active->m_hasProjectPrompt);
+	QVERIFY(active->m_hasProjectRepo);
+	QCOMPARE(active->m_projectPrompt, originalPrompt);
+	QCOMPARE(active->m_projectRepo, originalRepo);
+
+	deck::ProjectConfig updated = *project;
+	updated.m_label = QStringLiteral("Repo edited");
+	updated.m_prompt = QStringLiteral("Updated prompt");
+	updated.m_repo = QStringLiteral("another-repo");
+	const auto updatedResult = fixture.m_controller->updateProject(updated);
+	QVERIFY2(updatedResult.m_accepted, qPrintable(updatedResult.m_error));
+	QCOMPARE(active->m_projectPrompt, originalPrompt);
+	QCOMPARE(active->m_projectRepo, originalRepo);
+	QCOMPARE(
+		fixture.m_projectsStore.project(QStringLiteral("repo"))->m_repo,
+		QStringLiteral("another-repo")
+	);
+	QVERIFY(!fixture.m_controller->projectConflict(
+		QStringLiteral("demo"), deck::ProjectAction::EditMetadata
+	).m_blocked);
+	QVERIFY(!fixture.m_controller->projectConflict(
+		QStringLiteral("demo"), deck::ProjectAction::RemoveProject
+	).m_blocked);
+
+	QVERIFY(fixture.m_controller->execute(fixture.end(QStringLiteral("repo"))).m_accepted);
+	const auto* completed = fixture.m_store.session(QStringLiteral("repo/2026-12-28-001"));
+	QVERIFY(completed);
+	QCOMPARE(completed->m_status, deck::SessionStatus::Complete);
+	const deck::ProjectConflict conflict =
+		fixture.m_controller->projectConflict(
+			QStringLiteral("repo"), deck::ProjectAction::RemoveProject
+		);
+	QVERIFY(conflict.m_blocked);
+	QCOMPARE(conflict.m_jobKind, QStringLiteral("git"));
+	QVERIFY(!conflict.m_orphaned);
+	QVERIFY(conflict.m_reason.contains(QStringLiteral("Git details")));
+	bool foundLive = false;
+	for (const QJsonValue& value : fixture.m_controller->projectActivity())
+	{
+		const QJsonObject record = value.toObject();
+		if (record.value(QStringLiteral("project")).toString() == QStringLiteral("repo") &&
+			record.value(QStringLiteral("jobId")).toString() == gitJobId)
+		{
+			foundLive = true;
+			QCOMPARE(record.value(QStringLiteral("state")).toString(), QStringLiteral("live"));
+		}
+	}
+	QVERIFY(foundLive);
+
+	fixture.m_controller->completeGit(gitJobId, deck::GitSnapshotResult{});
+	QCOMPARE(completed->m_gitStatus, QStringLiteral("unavailable"));
+	QCOMPARE(completed->m_pendingJobs.first().m_status, QStringLiteral("failed"));
+	const auto removed = fixture.m_controller->removeProject(QStringLiteral("repo"));
+	QVERIFY2(removed.m_accepted, qPrintable(removed.m_error));
+}
+
+void SessionTest::projectConflictKeepsTranscriptionAndDraftProtected()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QVERIFY(fixture.m_controller->execute(fixture.toggle()).m_accepted);
+	QVERIFY(!fixture.m_activeRecordingJob.isEmpty());
+	fixture.m_controller->completeRecording(fixture.m_activeRecordingJob, true, {});
+	QVERIFY(!fixture.m_transcriptions.isEmpty());
+	QVERIFY(fixture.m_controller->execute(fixture.end()).m_accepted);
+	const deck::ProjectConflict transcriptionConflict =
+		fixture.m_controller->projectConflict(
+			QStringLiteral("demo"), deck::ProjectAction::RemoveProject
+		);
+	QVERIFY(transcriptionConflict.m_blocked);
+	QCOMPARE(transcriptionConflict.m_jobKind, QStringLiteral("transcription"));
+	QVERIFY(!transcriptionConflict.m_orphaned);
+	QVERIFY(transcriptionConflict.m_reason.contains(QStringLiteral("transcription")));
+
+	Fixture draftFixture;
+	QVERIFY(draftFixture.m_controller->execute(draftFixture.start()).m_accepted);
+	QVERIFY(
+		draftFixture.m_controller->execute(
+			draftFixture.command(deck::CommandType::ReportBug, QStringLiteral("demo"))
+		)
+			.m_accepted
+	);
+	QVERIFY(draftFixture.m_controller->execute(draftFixture.end()).m_accepted);
+	const deck::ProjectConflict draftConflict =
+		draftFixture.m_controller->projectConflict(
+			QStringLiteral("demo"), deck::ProjectAction::RemoveProject
+		);
+	QVERIFY(draftConflict.m_blocked);
+	QCOMPARE(draftConflict.m_jobKind, QStringLiteral("draft"));
+	QVERIFY(draftConflict.m_reason.contains(QStringLiteral("bug draft")));
+	QVERIFY(!draftConflict.m_orphaned);
 }
 
 QTEST_MAIN(SessionTest)

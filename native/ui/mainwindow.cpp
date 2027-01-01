@@ -8,6 +8,7 @@
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFormLayout>
+#include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -185,7 +186,7 @@ MainWindow::MainWindow(
 	m_sharingLabel = new QLabel(QStringLiteral("Capture sharing: OFF"));
 	m_sharingLabel->setStyleSheet(QStringLiteral("color: #8d90a0;"));
 	projectRow->addWidget(m_sharingLabel);
-	m_pendingLabel = new QLabel(QStringLiteral("0 pending"));
+	m_pendingLabel = new QLabel(QStringLiteral("Notes processing: 0"));
 	projectRow->addWidget(m_pendingLabel);
 	layout->addLayout(projectRow);
 
@@ -278,16 +279,38 @@ MainWindow::MainWindow(
 	);
 	layout->addLayout(tools);
 
-	m_noticeLabel = new QLabel;
-	m_noticeLabel->setWordWrap(true);
-	m_noticeLabel->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+	m_noticeBanner = new QFrame;
+	m_noticeBanner->setObjectName(QStringLiteral("noticeBanner"));
+	m_noticeBanner->setVisible(false);
+	auto* noticeLayout = new QVBoxLayout(m_noticeBanner);
+	noticeLayout->setContentsMargins(10, 6, 10, 6);
+	noticeLayout->setSpacing(4);
 	auto* noticeRow = new QHBoxLayout;
+	m_noticeIcon = new QLabel;
+	m_noticeIcon->setObjectName(QStringLiteral("noticeIcon"));
+	m_noticeIcon->setAlignment(Qt::AlignTop);
+	noticeRow->addWidget(m_noticeIcon);
+	m_noticeLabel = new QLabel;
+	m_noticeLabel->setObjectName(QStringLiteral("noticeText"));
+	m_noticeLabel->setWordWrap(true);
+	m_noticeLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	noticeRow->addWidget(m_noticeLabel, 1);
+	m_noticeDetailsButton = new QPushButton(QStringLiteral("Details"));
+	m_noticeDetailsButton->setObjectName(QStringLiteral("noticeDetailsButton"));
+	m_noticeDetailsButton->setVisible(false);
+	noticeRow->addWidget(m_noticeDetailsButton);
 	m_retrySaveButton = new QPushButton(QStringLiteral("Retry Save"));
 	m_retrySaveButton->setObjectName(QStringLiteral("retrySave"));
 	m_retrySaveButton->setVisible(false);
 	noticeRow->addWidget(m_retrySaveButton);
-	layout->addLayout(noticeRow);
+	noticeLayout->addLayout(noticeRow);
+	m_noticeDetails = new QLabel;
+	m_noticeDetails->setObjectName(QStringLiteral("noticeDetails"));
+	m_noticeDetails->setWordWrap(true);
+	m_noticeDetails->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	m_noticeDetails->setVisible(false);
+	noticeLayout->addWidget(m_noticeDetails);
+	layout->addWidget(m_noticeBanner);
 	connect(
 		m_retrySaveButton,
 		&QPushButton::clicked,
@@ -297,6 +320,19 @@ MainWindow::MainWindow(
 			deck::Command command;
 			command.m_type = deck::CommandType::RetrySave;
 			execute(command);
+		}
+	);
+	connect(
+		m_noticeDetailsButton,
+		&QPushButton::clicked,
+		this,
+		[this]()
+		{
+			const bool shown = !m_noticeDetails->isVisible();
+			m_noticeDetails->setVisible(shown);
+			m_noticeDetailsButton->setText(
+				shown ? QStringLiteral("Hide details") : QStringLiteral("Details")
+			);
 		}
 	);
 
@@ -376,7 +412,7 @@ MainWindow::MainWindow(
 		this,
 		[this](const QString& text, const QString&)
 		{
-			m_noticeLabel->setText(text);
+			setNotice(text);
 			refresh();
 		}
 	);
@@ -386,7 +422,7 @@ MainWindow::MainWindow(
 		this,
 		[this](const QString& message)
 		{
-			m_noticeLabel->setText(QStringLiteral("Error: ") + message);
+			setNotice(QStringLiteral("Error: ") + message, true);
 		}
 	);
 	connect(
@@ -456,6 +492,35 @@ void MainWindow::showAndRaise()
 	activateWindow();
 }
 
+void MainWindow::setNotice(const QString& text, bool error, const QString& details)
+{
+	m_noticeLabel->setText(text);
+	m_noticeIcon->setText(error ? QStringLiteral("⚠") : QStringLiteral("ℹ"));
+	m_noticeBanner->setStyleSheet(
+		QStringLiteral(
+			"QFrame#noticeBanner { background-color: %1; border-radius: 6px; }"
+			"QLabel#noticeText { color: #ffffff; font-weight: 600; }"
+			"QLabel#noticeIcon { color: %2; font-size: 15pt; font-weight: bold; }"
+			"QLabel#noticeDetails { color: #ffffff; background-color: %3; border-radius: 4px; "
+			"padding: 6px; }"
+			"QPushButton#noticeDetailsButton { color: #ffffff; background-color: %3; "
+			"border: 1px solid %2; border-radius: 4px; padding: 2px 8px; }"
+		)
+			.arg(
+				error ? QStringLiteral("#7a1c14") : QStringLiteral("#263547"),
+				error ? QStringLiteral("#ffd166") : QStringLiteral("#8fd3ff"),
+				error ? QStringLiteral("#5b1510") : QStringLiteral("#1b2735")
+			)
+	);
+	m_noticeDetails->setText(details);
+	m_noticeDetails->setVisible(false);
+	m_noticeDetailsButton->setVisible(!details.isEmpty());
+	m_noticeDetailsButton->setText(QStringLiteral("Details"));
+	m_noticeBanner->setVisible(
+		!text.isEmpty() || !details.isEmpty() || m_retrySaveButton->isVisible()
+	);
+}
+
 void MainWindow::closeEvent(QCloseEvent* event)
 {
 	if (!m_allowClose && m_trayAvailable)
@@ -481,9 +546,10 @@ deck::CommandResult MainWindow::execute(const deck::Command& command)
 	const deck::CommandResult result = m_controller->execute(request);
 	if (!result.m_accepted)
 	{
-		m_noticeLabel->setText(
+		setNotice(
 			QStringLiteral("Action failed: ") +
-			(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error)
+				(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error),
+			true
 		);
 	}
 	refresh();
@@ -538,7 +604,7 @@ void MainWindow::onNote()
 	const auto result = execute(command);
 	if (result.m_accepted && m_speechSetup && !m_speechSetup->canTranscribe())
 	{
-		m_noticeLabel->setText(
+		setNotice(
 			QStringLiteral("Recording for later transcription; local transcription is not set up.")
 		);
 	}
@@ -557,7 +623,7 @@ void MainWindow::onPositive()
 	const auto result = execute(command);
 	if (result.m_accepted && m_speechSetup && !m_speechSetup->canTranscribe())
 	{
-		m_noticeLabel->setText(
+		setNotice(
 			QStringLiteral("Recording for later transcription; local transcription is not set up.")
 		);
 	}
@@ -691,9 +757,10 @@ void MainWindow::openImportConfiguration()
 	const deck::CommandResult result = m_controller->importLegacyConfiguration(file);
 	if (!result.m_accepted)
 	{
-		m_noticeLabel->setText(
+		setNotice(
 			QStringLiteral("Import failed: ") +
-			(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error)
+				(result.m_error.isEmpty() ? QStringLiteral("Unknown error") : result.m_error),
+			true
 		);
 		return;
 	}
@@ -991,13 +1058,13 @@ void MainWindow::updateState()
 	const QJsonObject latest = status.value(QStringLiteral("latest")).toObject();
 	if (!latest.isEmpty())
 	{
-		m_pendingLabel->setText(QStringLiteral("%1 pending · %2 total")
+		m_pendingLabel->setText(QStringLiteral("Notes processing: %1 in session · %2 total")
 									.arg(latest.value(QStringLiteral("pending")).toInt())
 									.arg(status.value(QStringLiteral("pending")).toInt()));
 	}
 	else
 	{
-		m_pendingLabel->setText(QStringLiteral("0 pending"));
+		m_pendingLabel->setText(QStringLiteral("Notes processing: 0"));
 	}
 }
 
@@ -1060,6 +1127,10 @@ void MainWindow::refresh()
 	const QJsonValue latestValue = status.value(QStringLiteral("latest"));
 	m_reportButton->setEnabled(latestValue.isObject());
 	m_retrySaveButton->setVisible(m_controller->retrySavePending());
+	if (m_retrySaveButton->isVisible())
+	{
+		m_noticeBanner->setVisible(true);
+	}
 
 	const QString signature =
 		QString::fromUtf8(QJsonDocument(status.value(QStringLiteral("entries")).toArray()).toJson()
@@ -1087,7 +1158,7 @@ void MainWindow::showReportPreview()
 	const auto* latest = m_controller->latestSession();
 	if (!latest)
 	{
-		m_noticeLabel->setText(QStringLiteral("No report exists yet."));
+		setNotice(QStringLiteral("No report exists yet."));
 		return;
 	}
 	const QString directory = m_controller->store()->directoryFor(*latest);
@@ -1095,15 +1166,13 @@ void MainWindow::showReportPreview()
 	QString exportError;
 	if (!exporter.exportSession(*latest, directory, {}, &exportError))
 	{
-		m_noticeLabel->setText(QStringLiteral("Could not export report: ") + exportError);
+		setNotice(QStringLiteral("Could not export report: ") + exportError, true);
 		return;
 	}
 	QFile report(QDir(directory).filePath(QStringLiteral("REPORT.md")));
 	if (!report.open(QIODevice::ReadOnly))
 	{
-		m_noticeLabel->setText(
-			QStringLiteral("Portable report is not available yet for this session.")
-		);
+		setNotice(QStringLiteral("Portable report is not available yet for this session."));
 		return;
 	}
 	QDialog dialog(this);

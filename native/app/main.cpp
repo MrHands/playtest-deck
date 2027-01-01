@@ -262,7 +262,7 @@ int main(int argc, char** argv)
 		&window,
 		&MainWindow::diagnosticsRequested,
 		&controller,
-		[&projects, &speechSetup, &window, &startupManager]()
+		[&projects, &speechSetup, &window, &startupManager, &controller]()
 		{
 			auto* dialog = new DiagnosticsDialog(
 				&projects,
@@ -290,7 +290,11 @@ int main(int argc, char** argv)
 						enabled, QCoreApplication::applicationFilePath(), error
 					);
 				},
-				&window
+				&window,
+				[&controller]()
+				{
+					return controller.projectActivity();
+				}
 			);
 			dialog->setAttribute(Qt::WA_DeleteOnClose);
 			dialog->show();

@@ -6,6 +6,7 @@
 #include "sessioncontroller.hpp"
 
 class QComboBox;
+class QFrame;
 class QLabel;
 class QListWidget;
 class QPushButton;
@@ -72,6 +73,7 @@ private:
 	void openManageProjects();
 	bool promptSpeechSetupForDictation();
 	QString activeProjectId() const;
+	void setNotice(const QString& text, bool error = false, const QString& details = QString());
 
 	deck::ProjectStore* m_projects;
 	deck::SessionController* m_controller;
@@ -81,7 +83,11 @@ private:
 	QLabel* m_elapsedLabel;
 	QLabel* m_pendingLabel;
 	QLabel* m_sharingLabel;
+	QFrame* m_noticeBanner;
+	QLabel* m_noticeIcon;
 	QLabel* m_noticeLabel;
+	QLabel* m_noticeDetails;
+	QPushButton* m_noticeDetailsButton;
 	QPushButton* m_startButton;
 	QPushButton* m_noteButton;
 	QPushButton* m_screenshotButton;

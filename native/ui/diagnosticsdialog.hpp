@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QDialog>
+#include <QJsonArray>
 #include <QString>
 #include <functional>
 
@@ -22,7 +23,8 @@ public:
 		deck::SpeechSetupController* speechSetup,
 		std::function<QString()> startupStatus,
 		std::function<bool(bool, QString*)> startupToggle,
-		QWidget* parent = nullptr
+		QWidget* parent = nullptr,
+		std::function<QJsonArray()> activityProvider = {}
 	);
 
 public slots:
@@ -36,13 +38,16 @@ public slots:
 private:
 	void updateTechnicalDetails();
 	void copyDetails();
+	QString projectActivityText() const;
 	QString technicalDetails() const;
 
 	deck::ProjectStore* m_projects;
 	deck::SpeechSetupController* m_speechSetup;
 	std::function<QString()> m_startupStatus;
 	std::function<bool(bool, QString*)> m_startupToggle;
+	std::function<QJsonArray()> m_activityProvider;
 	QLabel* m_config;
+	QLabel* m_projectActivity;
 	QLabel* m_worker;
 	QLabel* m_workerResult;
 	QLabel* m_devices;

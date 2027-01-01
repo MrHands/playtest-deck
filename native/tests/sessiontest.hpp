@@ -39,4 +39,7 @@ private slots:
 	void observationTextSaveFailureRollsBackAndRetries();
 	void shutdownWaitsForDelayedWritesAndRecovers();
 	void gitProviderReportsMissingGitExplicitly();
+	void projectConflictAllowsSettingsAfterOrphanedRestart();
+	void projectConflictKeepsLiveGitAndRecoveryProtected();
+	void projectConflictKeepsTranscriptionAndDraftProtected();
 };

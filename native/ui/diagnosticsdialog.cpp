@@ -23,10 +23,12 @@ DiagnosticsDialog::DiagnosticsDialog(
 	deck::SpeechSetupController* speechSetup,
 	std::function<QString()> startupStatus,
 	std::function<bool(bool, QString*)> startupToggle,
-	QWidget* parent
+	QWidget* parent,
+	std::function<QJsonArray()> activityProvider
 )
 	: QDialog(parent), m_projects(projects), m_speechSetup(speechSetup),
-	  m_startupStatus(std::move(startupStatus)), m_startupToggle(std::move(startupToggle))
+	  m_startupStatus(std::move(startupStatus)), m_startupToggle(std::move(startupToggle)),
+	  m_activityProvider(std::move(activityProvider))
 {
 	setWindowTitle(QStringLiteral("Playtest Deck diagnostics"));
 	resize(780, 620);
@@ -40,6 +42,10 @@ DiagnosticsDialog::DiagnosticsDialog(
 	auto* form = new QFormLayout;
 	m_config = new QLabel;
 	m_config->setWordWrap(true);
+	m_projectActivity = new QLabel;
+	m_projectActivity->setObjectName(QStringLiteral("diagnosticsProjectActivity"));
+	m_projectActivity->setWordWrap(true);
+	m_projectActivity->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	m_worker = new QLabel;
 	m_worker->setWordWrap(true);
 	m_workerResult = new QLabel(QStringLiteral("Offline verification not run"));
@@ -60,6 +66,7 @@ DiagnosticsDialog::DiagnosticsDialog(
 	form->addRow(QStringLiteral("Capture"), m_capture);
 	form->addRow(QStringLiteral("MiraBox launchers"), m_launchers);
 	form->addRow(QStringLiteral("Startup"), m_startup);
+	form->addRow(QStringLiteral("Project activity"), m_projectActivity);
 	layout->addLayout(form);
 	auto* buttons = new QHBoxLayout;
 	m_check = new QPushButton(QStringLiteral("Verify offline"));
@@ -258,7 +265,38 @@ void DiagnosticsDialog::refresh()
 	{
 		m_startup->setText(QStringLiteral("Startup status unavailable"));
 	}
+	m_projectActivity->setText(projectActivityText());
 	updateTechnicalDetails();
+}
+
+QString DiagnosticsDialog::projectActivityText() const
+{
+	if (!m_activityProvider)
+	{
+		return QStringLiteral("Project activity is unavailable");
+	}
+	const QJsonArray records = m_activityProvider();
+	if (records.isEmpty())
+	{
+		return QStringLiteral("No unfinished project activity");
+	}
+	QStringList lines;
+	for (const QJsonValue& value : records)
+	{
+		const QJsonObject record = value.toObject();
+		const QString job = record.value(QStringLiteral("jobId")).toString();
+		QString line = record.value(QStringLiteral("project")).toString() +
+			QStringLiteral(" · session ") + record.value(QStringLiteral("sessionId")).toString() +
+			QStringLiteral(" · ") + record.value(QStringLiteral("kind")).toString();
+		if (!job.isEmpty())
+		{
+			line += QLatin1Char(' ') + job;
+		}
+		line += QStringLiteral(" · ") + record.value(QStringLiteral("status")).toString() +
+			QStringLiteral(" · ") + record.value(QStringLiteral("state")).toString();
+		lines.append(line);
+	}
+	return lines.join(QLatin1Char('\n'));
 }
 
 QString DiagnosticsDialog::technicalDetails() const
@@ -303,6 +341,7 @@ QString DiagnosticsDialog::technicalDetails() const
 	{
 		lines.append(QStringLiteral("Local transcription setup controller unavailable"));
 	}
+	lines.append(QStringLiteral("Project activity:") + QLatin1Char('\n') + projectActivityText());
 	QString text = lines.join(QStringLiteral("\n\n"));
 	auto replacePath = [&text](const QString& path, const QString& placeholder)
 	{

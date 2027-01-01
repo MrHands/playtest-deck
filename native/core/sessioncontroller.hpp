@@ -2,12 +2,14 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
 #include <QSet>
 #include <QString>
 #include <functional>
+#include <optional>
 
 #include "../storage/projectstore.hpp"
 #include "../storage/sessionstore.hpp"
@@ -29,6 +31,34 @@ namespace deck
 		CaptureBoundaryConfig m_boundary;
 		bool m_hasBoundary = false;
 		bool m_interactiveSelection = false;
+		quint64 m_boundaryGeneration = 0;
+	};
+
+	enum class ProjectAction
+	{
+		EditMetadata,
+		SetBoundary,
+		ClearBoundary,
+		RemoveProject
+	};
+
+	QString projectActionName(ProjectAction action);
+
+	struct ProjectConflict
+	{
+		QString m_action;
+		QString m_project;
+		bool m_blocked = false;
+		QString m_reason;
+		QString m_sessionKey;
+		QString m_sessionId;
+		QString m_jobId;
+		QString m_jobKind;
+		QString m_jobStatus;
+		QString m_observationId;
+		bool m_orphaned = false;
+
+		QJsonObject toJson() const;
 	};
 
 	struct RecordingStartRequest
@@ -78,9 +108,22 @@ namespace deck
 
 		CommandResult execute(const Command& command);
 		CommandResult createProject(const ProjectConfig& project);
-		CommandResult updateProject(const ProjectConfig& project, bool clearBoundary = false);
+		CommandResult updateProject(const ProjectConfig& project);
+		CommandResult updateProject(const ProjectConfig& project, bool clearBoundary);
 		CommandResult removeProject(const QString& id);
 		CommandResult importLegacyConfiguration(const QString& legacyFile);
+		ProjectConflict projectConflict(const QString& projectId, ProjectAction action) const;
+		QJsonArray projectActivity() const;
+		bool setProjectBoundary(
+			const QString& projectId,
+			const CaptureBoundaryConfig& boundary,
+			std::optional<quint64> expectedGeneration = std::nullopt,
+			QString* error = nullptr
+		);
+		bool clearProjectBoundary(const QString& projectId, QString* error = nullptr);
+		quint64 projectBoundaryGeneration(const QString& projectId) const;
+		void setCaptureAreaSelectionActive(bool active, const QString& projectId = QString());
+		bool isCaptureAreaSelectionActive() const;
 		void setProjectDialogOpen(bool open);
 		bool isProjectDialogOpen() const;
 		void resumePendingWork();
@@ -213,8 +256,23 @@ namespace deck
 			int height
 		);
 		QString projectPrompt(const SessionState& session) const;
-		QString projectDependency(const QString& projectId, bool removing) const;
+		QString projectRepo(const SessionState& session) const;
 		QJsonObject describeFeedEntry(const Observation& observation) const;
+		bool jobIsLive(const SessionState& session, const PendingJob& job) const;
+		QString jobActivityState(const SessionState& session, const PendingJob& job) const;
+		QString conflictJobKind(const PendingJob& job) const;
+		bool setBoundaryInternal(
+			const QString& projectId,
+			const CaptureBoundaryConfig* boundary,
+			std::optional<quint64> expectedGeneration,
+			QString* error
+		);
+		void markJobOutstanding(const QString& jobId);
+		void clearOutstandingJob(const QString& jobId);
+		void emitGitSnapshotRequest(const QString& jobId, const QString& repo);
+		void emitCaptureRequest(const CaptureRequest& request);
+		void emitRecordingStartRequest(const RecordingStartRequest& request);
+		void emitTranscriptionRequest(const TranscriptionRequest& request);
 
 		CommandResult startSession(const Command& command);
 		CommandResult endSession(const Command& command);
@@ -261,7 +319,12 @@ namespace deck
 		bool m_interactiveSelection = false;
 		bool m_shuttingDown = false;
 		bool m_projectDialogOpen = false;
+		bool m_captureAreaSelectionActive = false;
+		QString m_captureAreaProject;
 		QSet<QString> m_finalizeRetryKeys;
+		QSet<QString> m_outstandingJobs;
+		QHash<QString, quint64> m_boundaryGenerations;
+		quint64 m_nextBoundaryGeneration = 1;
 	};
 } // namespace deck
 

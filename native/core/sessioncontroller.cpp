@@ -87,6 +87,67 @@ namespace deck
 													: session.key() + QLatin1Char('/') + jobId;
 		}
 
+		QString jobKindLabel(JobKind kind)
+		{
+			switch (kind)
+			{
+			case JobKind::Git:
+				return QStringLiteral("Git details");
+			case JobKind::Capture:
+				return QStringLiteral("screenshot");
+			case JobKind::Recording:
+				return QStringLiteral("recording");
+			case JobKind::Transcription:
+				return QStringLiteral("transcription");
+			case JobKind::DraftCapture:
+				return QStringLiteral("bug screenshot");
+			case JobKind::DraftRecording:
+				return QStringLiteral("bug dictation");
+			case JobKind::DraftTranscription:
+				return QStringLiteral("bug transcription");
+			}
+			return QStringLiteral("job");
+		}
+
+		QString jobConflictMessage(const SessionState& session, const PendingJob& job)
+		{
+			const QString name = session.m_label.isEmpty() ? session.m_project : session.m_label;
+			switch (job.m_kind)
+			{
+			case JobKind::Capture:
+				if (!job.m_observationId.isEmpty())
+				{
+					return QStringLiteral("Finishing screenshot %1 for %2. Try again when it's "
+										  "saved.")
+						.arg(job.m_observationId, name);
+				}
+				return QStringLiteral("Finishing screenshot for %1. Try again when it's saved.")
+					.arg(name);
+			case JobKind::Git:
+				return QStringLiteral("Finishing Git details for %1. Try again when it's saved.")
+					.arg(name);
+			case JobKind::Recording:
+				return QStringLiteral("Saving the recording for %1. Try again when it's saved.")
+					.arg(name);
+			case JobKind::Transcription:
+				return QStringLiteral("Finishing transcription for %1. Try again when it's saved.")
+					.arg(name);
+			case JobKind::DraftCapture:
+				return QStringLiteral("Finishing bug screenshot for %1. Try again when it's "
+									  "saved.")
+					.arg(name);
+			case JobKind::DraftRecording:
+				return QStringLiteral("Finishing bug dictation for %1. Try again when it's "
+									  "saved.")
+					.arg(name);
+			case JobKind::DraftTranscription:
+				return QStringLiteral("Finishing bug transcription for %1. Try again when it's "
+									  "saved.")
+					.arg(name);
+			}
+			return QStringLiteral("Finishing work for %1. Try again when it's saved.").arg(name);
+		}
+
 		SessionState* findSessionContainingJob(
 			SessionStore* store, const QString& jobId, PendingJob** jobOut = nullptr
 		)
@@ -306,6 +367,52 @@ namespace deck
 		emit stateChanged();
 	}
 
+	void SessionController::markJobOutstanding(const QString& jobId)
+	{
+		if (!jobId.isEmpty())
+		{
+			m_outstandingJobs.insert(jobId);
+		}
+	}
+
+	void SessionController::clearOutstandingJob(const QString& jobId)
+	{
+		if (jobId.isEmpty())
+		{
+			return;
+		}
+		m_outstandingJobs.remove(jobId);
+		const qsizetype separator = jobId.lastIndexOf(QLatin1Char('/'));
+		if (separator >= 0)
+		{
+			m_outstandingJobs.remove(jobId.mid(separator + 1));
+		}
+	}
+
+	void SessionController::emitGitSnapshotRequest(const QString& jobId, const QString& repo)
+	{
+		markJobOutstanding(jobId);
+		emit gitSnapshotRequested(jobId, repo);
+	}
+
+	void SessionController::emitCaptureRequest(const CaptureRequest& request)
+	{
+		markJobOutstanding(request.m_jobId);
+		emit captureRequested(request);
+	}
+
+	void SessionController::emitRecordingStartRequest(const RecordingStartRequest& request)
+	{
+		markJobOutstanding(request.m_jobId);
+		emit recordingStartRequested(request);
+	}
+
+	void SessionController::emitTranscriptionRequest(const TranscriptionRequest& request)
+	{
+		markJobOutstanding(request.m_jobId);
+		emit transcriptionRequested(request);
+	}
+
 	QString SessionController::projectPrompt(const SessionState& session) const
 	{
 		if (session.m_hasProjectPrompt)
@@ -316,17 +423,176 @@ namespace deck
 		return project ? project->m_prompt : QString();
 	}
 
-	QString SessionController::projectDependency(const QString& projectId, bool removing) const
+	QString SessionController::projectRepo(const SessionState& session) const
 	{
-		const QString action = removing ? QStringLiteral("remove") : QStringLiteral("change");
+		if (session.m_hasProjectRepo)
+		{
+			return session.m_projectRepo;
+		}
+		if (session.m_status == SessionStatus::Active)
+		{
+			const auto project = m_projects->project(session.m_project);
+			return project ? project->m_repo : QString();
+		}
+		return {};
+	}
+
+	QString projectActionName(ProjectAction action)
+	{
+		switch (action)
+		{
+		case ProjectAction::EditMetadata:
+			return QStringLiteral("edit-metadata");
+		case ProjectAction::SetBoundary:
+			return QStringLiteral("set-boundary");
+		case ProjectAction::ClearBoundary:
+			return QStringLiteral("clear-boundary");
+		case ProjectAction::RemoveProject:
+			return QStringLiteral("remove-project");
+		}
+		return QStringLiteral("edit-metadata");
+	}
+
+	QJsonObject ProjectConflict::toJson() const
+	{
+		QJsonObject object;
+		object.insert(QStringLiteral("action"), m_action);
+		object.insert(QStringLiteral("project"), m_project);
+		object.insert(QStringLiteral("blocked"), m_blocked);
+		if (!m_reason.isEmpty())
+		{
+			object.insert(QStringLiteral("reason"), m_reason);
+		}
+		if (!m_sessionKey.isEmpty())
+		{
+			object.insert(QStringLiteral("sessionKey"), m_sessionKey);
+		}
+		if (!m_sessionId.isEmpty())
+		{
+			object.insert(QStringLiteral("sessionId"), m_sessionId);
+		}
+		if (!m_jobId.isEmpty())
+		{
+			object.insert(QStringLiteral("jobId"), m_jobId);
+		}
+		if (!m_jobKind.isEmpty())
+		{
+			object.insert(QStringLiteral("jobKind"), m_jobKind);
+		}
+		if (!m_jobStatus.isEmpty())
+		{
+			object.insert(QStringLiteral("jobStatus"), m_jobStatus);
+		}
+		if (!m_observationId.isEmpty())
+		{
+			object.insert(QStringLiteral("observationId"), m_observationId);
+		}
+		if (m_orphaned)
+		{
+			object.insert(QStringLiteral("orphaned"), true);
+		}
+		return object;
+	}
+
+	bool SessionController::jobIsLive(const SessionState& session, const PendingJob& job) const
+	{
+		const QString scoped = scopedJobId(session, job.m_id);
+		if (m_outstandingJobs.contains(job.m_id) || m_outstandingJobs.contains(scoped))
+		{
+			return true;
+		}
+		if (m_editDrafts.contains(job.m_id) || m_editDrafts.contains(scoped))
+		{
+			return true;
+		}
+		if (m_activeRecording.m_active &&
+			(m_activeRecording.m_jobId == job.m_id || m_activeRecording.m_jobId == scoped))
+		{
+			return true;
+		}
+		const auto* active = m_store->activeSession();
+		return active && active->key() == session.key();
+	}
+
+	QString SessionController::jobActivityState(const SessionState& session, const PendingJob& job) const
+	{
+		if (jobIsLive(session, job))
+		{
+			return QStringLiteral("live");
+		}
+		if (session.m_status == SessionStatus::Finalizing)
+		{
+			return QStringLiteral("recovering");
+		}
+		if (session.m_status != SessionStatus::Complete)
+		{
+			return QStringLiteral("uncertain");
+		}
+		if (job.m_kind == JobKind::Transcription)
+		{
+			if (const Observation* observation = session.observation(job.m_observationId))
+			{
+				if (observation->m_transcriptStatus == QStringLiteral("queued") ||
+					observation->m_transcriptStatus == QStringLiteral("transcribing"))
+				{
+					return QStringLiteral("resumable");
+				}
+			}
+		}
+		if (job.m_kind == JobKind::DraftTranscription)
+		{
+			if (const BugDraft* draft = session.draft(job.m_draftId))
+			{
+				for (const auto& take : draft->m_takes)
+				{
+					if (take.m_id == job.m_takeId &&
+						(take.m_status == QStringLiteral("queued") ||
+						 take.m_status == QStringLiteral("transcribing")))
+					{
+						return QStringLiteral("resumable");
+					}
+				}
+			}
+		}
+		return QStringLiteral("orphaned");
+	}
+
+	QString SessionController::conflictJobKind(const PendingJob& job) const
+	{
+		return jobKindName(job.m_kind);
+	}
+
+	ProjectConflict SessionController::projectConflict(
+		const QString& projectId, ProjectAction action
+	) const
+	{
+		ProjectConflict conflict;
+		conflict.m_action = projectActionName(action);
+		conflict.m_project = projectId;
+		if (!ProjectStore::validId(projectId) || !m_projects->project(projectId))
+		{
+			conflict.m_blocked = true;
+			conflict.m_reason = QStringLiteral("Project not found");
+			return conflict;
+		}
+		if (action != ProjectAction::RemoveProject)
+		{
+			return conflict;
+		}
+
 		if (const auto* active = m_store->activeSession())
 		{
 			if (active->m_project == projectId)
 			{
-				return QStringLiteral("Cannot ") + action +
-					QStringLiteral(" project while its session is active");
+				conflict.m_blocked = true;
+				conflict.m_reason =
+					QStringLiteral("Cannot remove project while its session is active");
+				conflict.m_sessionKey = active->key();
+				conflict.m_sessionId = active->m_id;
+				return conflict;
 			}
 		}
+
 		const auto sessions = m_store->sessions();
 		for (auto it = sessions.constBegin(); it != sessions.constEnd(); ++it)
 		{
@@ -337,28 +603,190 @@ namespace deck
 			}
 			if (!session.m_drafts.isEmpty())
 			{
-				return QStringLiteral("Cannot ") + action +
-					QStringLiteral(" project while a bug draft is unresolved");
+				conflict.m_blocked = true;
+				conflict.m_reason = QStringLiteral("Cannot remove project while a bug draft is "
+												   "unresolved for session %1")
+										.arg(session.m_id);
+				conflict.m_sessionKey = session.key();
+				conflict.m_sessionId = session.m_id;
+				conflict.m_jobKind = QStringLiteral("draft");
+				conflict.m_jobStatus = session.m_drafts.constFirst().m_status;
+				return conflict;
 			}
 			for (const auto& job : session.m_pendingJobs)
 			{
-				if (job.m_kind == JobKind::Capture && m_editDrafts.contains(job.m_id))
+				const QString scoped = scopedJobId(session, job.m_id);
+				if (job.m_kind == JobKind::Capture &&
+					(m_editDrafts.contains(job.m_id) || m_editDrafts.contains(scoped)))
 				{
-					return QStringLiteral("Cannot ") + action +
-						QStringLiteral(" project while the image editor is open");
+					conflict.m_blocked = true;
+					conflict.m_reason = QStringLiteral("Cannot remove project while the image "
+													   "editor is open for session %1")
+											.arg(session.m_id);
+					conflict.m_sessionKey = session.key();
+					conflict.m_sessionId = session.m_id;
+					conflict.m_jobId = job.m_id;
+					conflict.m_jobKind = conflictJobKind(job);
+					conflict.m_jobStatus = job.m_status;
+					conflict.m_observationId = job.m_observationId;
+					return conflict;
 				}
 			}
 			for (const auto& job : session.m_pendingJobs)
 			{
-				if (job.m_status == QStringLiteral("pending") ||
-					job.m_status == QStringLiteral("running"))
+				if (job.m_status != QStringLiteral("pending") &&
+					job.m_status != QStringLiteral("running"))
 				{
-					return QStringLiteral("Cannot ") + action +
-						QStringLiteral(" project while an outstanding job is pending");
+					continue;
 				}
+				const QString state = jobActivityState(session, job);
+				conflict.m_blocked = true;
+				conflict.m_reason = jobConflictMessage(session, job);
+				conflict.m_sessionKey = session.key();
+				conflict.m_sessionId = session.m_id;
+				conflict.m_jobId = job.m_id;
+				conflict.m_jobKind = conflictJobKind(job);
+				conflict.m_jobStatus = job.m_status;
+				conflict.m_observationId = job.m_observationId;
+				conflict.m_orphaned = state == QStringLiteral("orphaned");
+				return conflict;
+			}
+			if (session.m_status == SessionStatus::Finalizing)
+			{
+				conflict.m_blocked = true;
+				conflict.m_reason = QStringLiteral("Cannot remove project while session %1 is "
+												   "still recovering")
+										.arg(session.m_id);
+				conflict.m_sessionKey = session.key();
+				conflict.m_sessionId = session.m_id;
+				return conflict;
 			}
 		}
-		return QString();
+		return conflict;
+	}
+
+	QJsonArray SessionController::projectActivity() const
+	{
+		QJsonArray records;
+		const auto sessions = m_store->sessions();
+		for (auto it = sessions.constBegin(); it != sessions.constEnd(); ++it)
+		{
+			const SessionState& session = it.value();
+			for (const auto& job : session.m_pendingJobs)
+			{
+				if (job.m_status != QStringLiteral("pending") &&
+					job.m_status != QStringLiteral("running"))
+				{
+					continue;
+				}
+				const QString state = jobActivityState(session, job);
+				QJsonObject record;
+				record.insert(QStringLiteral("project"), session.m_project);
+				record.insert(QStringLiteral("sessionKey"), session.key());
+				record.insert(QStringLiteral("sessionId"), session.m_id);
+				record.insert(QStringLiteral("jobId"), job.m_id);
+				record.insert(QStringLiteral("kind"), jobKindName(job.m_kind));
+				record.insert(QStringLiteral("kindLabel"), jobKindLabel(job.m_kind));
+				record.insert(QStringLiteral("status"), job.m_status);
+				record.insert(QStringLiteral("state"), state);
+				record.insert(QStringLiteral("orphaned"), state == QStringLiteral("orphaned"));
+				if (!job.m_observationId.isEmpty())
+				{
+					record.insert(QStringLiteral("observationId"), job.m_observationId);
+				}
+				records.append(record);
+			}
+			for (const auto& draft : session.m_drafts)
+			{
+				QJsonObject record;
+				record.insert(QStringLiteral("project"), session.m_project);
+				record.insert(QStringLiteral("sessionKey"), session.key());
+				record.insert(QStringLiteral("sessionId"), session.m_id);
+				record.insert(QStringLiteral("kind"), QStringLiteral("draft"));
+				record.insert(QStringLiteral("status"), draft.m_status);
+				record.insert(QStringLiteral("state"), QStringLiteral("live"));
+				record.insert(QStringLiteral("draftId"), draft.m_id);
+				records.append(record);
+			}
+		}
+		return records;
+	}
+
+	bool SessionController::setBoundaryInternal(
+		const QString& projectId,
+		const CaptureBoundaryConfig* boundary,
+		std::optional<quint64> expectedGeneration,
+		QString* error
+	)
+	{
+		const ProjectConflict conflict = projectConflict(
+			projectId, boundary ? ProjectAction::SetBoundary : ProjectAction::ClearBoundary
+		);
+		if (conflict.m_blocked)
+		{
+			if (error)
+			{
+				*error = conflict.m_reason;
+			}
+			return false;
+		}
+		const quint64 current = m_boundaryGenerations.value(projectId, 0);
+		if (expectedGeneration && *expectedGeneration != current)
+		{
+			if (error)
+			{
+				*error = QStringLiteral(
+					"The capture area changed while it was being selected. Try again."
+				);
+			}
+			return false;
+		}
+		QString localError;
+		const bool ok = boundary
+			? m_projects->updateBoundary(projectId, *boundary, &localError)
+			: m_projects->clearBoundary(projectId, &localError);
+		if (!ok)
+		{
+			if (error)
+			{
+				*error = localError;
+			}
+			return false;
+		}
+		m_boundaryGenerations.insert(projectId, ++m_nextBoundaryGeneration);
+		emit projectsChanged();
+		return true;
+	}
+
+	bool SessionController::setProjectBoundary(
+		const QString& projectId,
+		const CaptureBoundaryConfig& boundary,
+		std::optional<quint64> expectedGeneration,
+		QString* error
+	)
+	{
+		return setBoundaryInternal(projectId, &boundary, expectedGeneration, error);
+	}
+
+	bool SessionController::clearProjectBoundary(const QString& projectId, QString* error)
+	{
+		return setBoundaryInternal(projectId, nullptr, std::nullopt, error);
+	}
+
+	quint64 SessionController::projectBoundaryGeneration(const QString& projectId) const
+	{
+		return m_boundaryGenerations.value(projectId, 0);
+	}
+
+	void SessionController::setCaptureAreaSelectionActive(bool active, const QString& projectId)
+	{
+		m_captureAreaSelectionActive = active;
+		m_captureAreaProject = active ? projectId : QString();
+	}
+
+	bool SessionController::isCaptureAreaSelectionActive() const
+	{
+		return m_captureAreaSelectionActive;
 	}
 
 	void SessionController::setProjectDialogOpen(bool open)
@@ -384,12 +812,40 @@ namespace deck
 		return CommandResult::success({}, QJsonObject());
 	}
 
+	CommandResult SessionController::updateProject(const ProjectConfig& project)
+	{
+		const ProjectConflict conflict = projectConflict(project.m_id, ProjectAction::EditMetadata);
+		if (conflict.m_blocked)
+		{
+			return CommandResult::failure(409, conflict.m_reason, {});
+		}
+		QString error;
+		if (!m_projects->updateProject(project, false, &error))
+		{
+			return CommandResult::failure(
+				409, error.isEmpty() ? QStringLiteral("Could not update project") : error, {}
+			);
+		}
+		emit projectsChanged();
+		return CommandResult::success({}, QJsonObject());
+	}
+
 	CommandResult SessionController::updateProject(const ProjectConfig& project, bool clearBoundary)
 	{
-		const QString dependency = projectDependency(project.m_id, false);
-		if (!dependency.isEmpty())
+		const ProjectConflict metadataConflict =
+			projectConflict(project.m_id, ProjectAction::EditMetadata);
+		if (metadataConflict.m_blocked)
 		{
-			return CommandResult::failure(409, dependency, {});
+			return CommandResult::failure(409, metadataConflict.m_reason, {});
+		}
+		if (clearBoundary)
+		{
+			const ProjectConflict boundaryConflict =
+				projectConflict(project.m_id, ProjectAction::ClearBoundary);
+			if (boundaryConflict.m_blocked)
+			{
+				return CommandResult::failure(409, boundaryConflict.m_reason, {});
+			}
 		}
 		QString error;
 		if (!m_projects->updateProject(project, clearBoundary, &error))
@@ -397,6 +853,10 @@ namespace deck
 			return CommandResult::failure(
 				409, error.isEmpty() ? QStringLiteral("Could not update project") : error, {}
 			);
+		}
+		if (clearBoundary)
+		{
+			m_boundaryGenerations.insert(project.m_id, ++m_nextBoundaryGeneration);
 		}
 		emit projectsChanged();
 		return CommandResult::success({}, QJsonObject());
@@ -446,10 +906,10 @@ namespace deck
 
 	CommandResult SessionController::removeProject(const QString& id)
 	{
-		const QString dependency = projectDependency(id, true);
-		if (!dependency.isEmpty())
+		const ProjectConflict conflict = projectConflict(id, ProjectAction::RemoveProject);
+		if (conflict.m_blocked)
 		{
-			return CommandResult::failure(409, dependency, {});
+			return CommandResult::failure(409, conflict.m_reason, {});
 		}
 		QString error;
 		if (!m_projects->removeProject(id, &error))
@@ -458,6 +918,7 @@ namespace deck
 				409, error.isEmpty() ? QStringLiteral("Could not remove project") : error, {}
 			);
 		}
+		m_boundaryGenerations.remove(id);
 		emit projectsChanged();
 		return CommandResult::success({}, QJsonObject());
 	}
@@ -605,6 +1066,8 @@ namespace deck
 		session.m_label = project->m_label;
 		session.m_projectPrompt = project->m_prompt;
 		session.m_hasProjectPrompt = true;
+		session.m_projectRepo = project->m_repo;
+		session.m_hasProjectRepo = true;
 		session.m_startedAt = now();
 		session.m_status = SessionStatus::Active;
 		PendingJob& gitJob = addJob(session, JobKind::Git);
@@ -636,7 +1099,7 @@ namespace deck
 		}
 		if (hasRepo)
 		{
-			emit gitSnapshotRequested(gitJobId, project->m_repo);
+			emitGitSnapshotRequest(gitJobId, project->m_repo);
 		}
 		emit activeSessionChanged();
 		emit stateChanged();
@@ -830,8 +1293,8 @@ namespace deck
 		segment.m_status = QStringLiteral("recording");
 		observation.m_audioSegments.append(segment);
 
-		const auto project = m_projects->project(session->m_project);
-		const bool hasRepo = project && !project->m_repo.isEmpty();
+		const QString repo = projectRepo(*session);
+		const bool hasRepo = !repo.isEmpty();
 		PendingJob& gitJob = addJob(*session, JobKind::Git);
 		gitJob.m_observationId = observation.m_id;
 		const QString gitJobId = gitJob.m_id;
@@ -855,7 +1318,7 @@ namespace deck
 		emit observationAdded(session->key(), observation.m_id);
 		if (hasRepo)
 		{
-			emit gitSnapshotRequested(gitJobId, project->m_repo);
+			emitGitSnapshotRequest(gitJobId, repo);
 		}
 		RecordingStartRequest request;
 		request.m_jobId = recordingJobId;
@@ -864,7 +1327,7 @@ namespace deck
 		request.m_relativePath = audioPath;
 		request.m_destination = m_store->absoluteMediaPath(*session, audioPath);
 		request.m_maxSeconds = m_projects->recording().m_maxSeconds;
-		emit recordingStartRequested(request);
+		emitRecordingStartRequest(request);
 		emit stateChanged();
 		notify(
 			QStringLiteral("Recording ") + observationKindName(observation.m_kind) +
@@ -886,6 +1349,14 @@ namespace deck
 		if (!session)
 		{
 			return CommandResult::failure(statusCode, error, command.m_requestId);
+		}
+		if (m_captureAreaSelectionActive)
+		{
+			return CommandResult::failure(
+				409,
+				QStringLiteral("Finish or cancel the capture area selection first"),
+				command.m_requestId
+			);
 		}
 		if (findOpenDraft(*session))
 		{
@@ -919,8 +1390,8 @@ namespace deck
 		bool createdObservation = false;
 		Observation* observation = attachedObservation;
 		QString gitJobId;
-		const auto project = m_projects->project(session->m_project);
-		const bool hasRepo = project && !project->m_repo.isEmpty();
+		const QString repo = projectRepo(*session);
+		const bool hasRepo = !repo.isEmpty();
 		if (!observation)
 		{
 			Observation created;
@@ -976,7 +1447,7 @@ namespace deck
 			emit observationAdded(session->key(), observation->m_id);
 			if (hasRepo)
 			{
-				emit gitSnapshotRequested(gitJobId, project->m_repo);
+				emitGitSnapshotRequest(gitJobId, repo);
 			}
 		}
 		CaptureRequest request;
@@ -988,13 +1459,14 @@ namespace deck
 		request.m_relativePath = shot.m_path;
 		request.m_destination = m_store->absoluteMediaPath(*session, shot.m_path);
 		request.m_interactiveSelection = m_interactiveSelection;
+		request.m_boundaryGeneration = projectBoundaryGeneration(session->m_project);
 		const auto boundary = m_projects->boundary(session->m_project);
 		if (boundary)
 		{
 			request.m_boundary = *boundary;
 			request.m_hasBoundary = true;
 		}
-		emit captureRequested(request);
+		emitCaptureRequest(request);
 		emit stateChanged();
 
 		QJsonObject payload;
@@ -1165,6 +1637,14 @@ namespace deck
 		{
 			return CommandResult::failure(statusCode, error, command.m_requestId);
 		}
+		if (m_captureAreaSelectionActive)
+		{
+			return CommandResult::failure(
+				409,
+				QStringLiteral("Finish or cancel the capture area selection first"),
+				command.m_requestId
+			);
+		}
 		for (const auto& existing : session->m_drafts)
 		{
 			if (existing.m_status == QStringLiteral("saving"))
@@ -1199,8 +1679,8 @@ namespace deck
 		captureJob.m_destination = draft.m_capture.m_path;
 		const QString captureJobId = captureJob.m_id;
 
-		const auto project = m_projects->project(session->m_project);
-		const bool hasRepo = project && !project->m_repo.isEmpty();
+		const QString repo = projectRepo(*session);
+		const bool hasRepo = !repo.isEmpty();
 		PendingJob& gitJob = addJob(*session, JobKind::Git);
 		gitJob.m_draftId = draft.m_id;
 		const QString gitJobId = gitJob.m_id;
@@ -1221,16 +1701,17 @@ namespace deck
 		request.m_relativePath = draft.m_capture.m_path;
 		request.m_destination = m_store->absoluteMediaPath(*session, draft.m_capture.m_path);
 		request.m_interactiveSelection = m_interactiveSelection;
+		request.m_boundaryGeneration = projectBoundaryGeneration(session->m_project);
 		const auto boundary = m_projects->boundary(session->m_project);
 		if (boundary)
 		{
 			request.m_boundary = *boundary;
 			request.m_hasBoundary = true;
 		}
-		emit captureRequested(request);
+		emitCaptureRequest(request);
 		if (hasRepo)
 		{
-			emit gitSnapshotRequested(gitJobId, project->m_repo);
+			emitGitSnapshotRequest(gitJobId, repo);
 		}
 
 		if (m_activeRecording.m_active && !m_activeRecording.m_draftTake &&
@@ -1362,7 +1843,7 @@ namespace deck
 		request.m_relativePath = audioPath;
 		request.m_destination = m_store->absoluteMediaPath(*session, audioPath);
 		request.m_maxSeconds = m_projects->recording().m_maxSeconds;
-		emit recordingStartRequested(request);
+		emitRecordingStartRequest(request);
 		emit draftTakeUpdated(session->key(), draft->m_id, takeId);
 		emit stateChanged();
 		QJsonObject payload;
@@ -1679,7 +2160,7 @@ namespace deck
 			request.m_takeId = takeId;
 			request.m_audioPath = m_store->absoluteMediaPath(*session, audioPath);
 			request.m_prompt = projectPrompt(*session);
-			emit transcriptionRequested(request);
+			emitTranscriptionRequest(request);
 			emit draftTakeUpdated(session->key(), draftId, takeId);
 			emit stateChanged();
 			QJsonObject payload;
@@ -1746,6 +2227,10 @@ namespace deck
 
 	bool SessionController::retryDraftCapture(const QString& draftId)
 	{
+		if (m_captureAreaSelectionActive)
+		{
+			return false;
+		}
 		SessionState* session = m_store->activeSession();
 		BugDraft* draft = session ? findOpenDraft(*session, draftId) : nullptr;
 		if (!draft || !session)
@@ -1778,6 +2263,7 @@ namespace deck
 		request.m_relativePath = draft->m_capture.m_path;
 		request.m_destination = m_store->absoluteMediaPath(*session, draft->m_capture.m_path);
 		request.m_interactiveSelection = m_interactiveSelection;
+		request.m_boundaryGeneration = projectBoundaryGeneration(session->m_project);
 		const auto boundary = m_projects->boundary(session->m_project);
 		if (boundary)
 		{
@@ -1785,7 +2271,7 @@ namespace deck
 			request.m_hasBoundary = true;
 		}
 		emit draftUpdated(session->key(), draftId);
-		emit captureRequested(request);
+		emitCaptureRequest(request);
 		emit stateChanged();
 		return true;
 	}
@@ -2036,7 +2522,7 @@ namespace deck
 		request.m_relativePath = audioPath;
 		request.m_destination = m_store->absoluteMediaPath(session, audioPath);
 		request.m_maxSeconds = m_projects->recording().m_maxSeconds;
-		emit recordingStartRequested(request);
+		emitRecordingStartRequest(request);
 		emitObservationUpdated(session, observation.m_id);
 		if (resumed)
 		{
@@ -2339,7 +2825,7 @@ namespace deck
 		request.m_observationId = observation->m_id;
 		request.m_audioPath = m_store->absoluteMediaPath(*session, audioPath);
 		request.m_prompt = projectPrompt(*session);
-		emit transcriptionRequested(request);
+		emitTranscriptionRequest(request);
 		emit stateChanged();
 
 		QJsonObject payload;
@@ -2358,6 +2844,7 @@ namespace deck
 
 	void SessionController::completeGit(const QString& jobId, const GitSnapshotResult& result)
 	{
+		clearOutstandingJob(jobId);
 		PendingJob* job = nullptr;
 		SessionState* session = findSessionContainingJob(m_store, jobId, &job);
 		if (!session || !job || job->m_kind != JobKind::Git ||
@@ -2427,6 +2914,7 @@ namespace deck
 		if (!session || !job || job->m_status == QStringLiteral("done") ||
 			job->m_status == QStringLiteral("failed"))
 		{
+			clearOutstandingJob(jobId);
 			return;
 		}
 		if (job->m_kind == JobKind::DraftCapture)
@@ -2434,6 +2922,7 @@ namespace deck
 			BugDraft* draft = session->draft(job->m_draftId);
 			if (!draft)
 			{
+				clearOutstandingJob(jobId);
 				return;
 			}
 			if (!error.isEmpty() || image.isNull())
@@ -2446,6 +2935,7 @@ namespace deck
 				draft->m_capture.m_error = message;
 				job->m_status = QStringLiteral("failed");
 				job->m_error = message;
+				clearOutstandingJob(jobId);
 				save(*session);
 				emit draftUpdated(session->key(), draftId);
 				if (saving)
@@ -2489,6 +2979,7 @@ namespace deck
 		}
 		if (job->m_kind != JobKind::Capture)
 		{
+			clearOutstandingJob(jobId);
 			return;
 		}
 		if (job->m_editAfterCapture)
@@ -2513,6 +3004,7 @@ namespace deck
 		}
 		if (!observation || !shot)
 		{
+			clearOutstandingJob(jobId);
 			return;
 		}
 		if (!error.isEmpty() || image.isNull())
@@ -2523,6 +3015,7 @@ namespace deck
 			shot->m_error = message;
 			job->m_status = QStringLiteral("failed");
 			job->m_error = message;
+			clearOutstandingJob(jobId);
 			save(*session);
 			emitObservationUpdated(*session, observation->m_id);
 			notify(
@@ -2567,6 +3060,7 @@ namespace deck
 		SessionState* session = findSessionContainingJob(m_store, jobId, &job);
 		if (!session || !job || job->m_kind != JobKind::Capture || !m_editDrafts.contains(jobId))
 		{
+			clearOutstandingJob(jobId);
 			return;
 		}
 		Observation* observation = session->observation(job->m_observationId);
@@ -2585,6 +3079,7 @@ namespace deck
 		if (!observation || !shot)
 		{
 			m_editDrafts.remove(jobId);
+			clearOutstandingJob(jobId);
 			return;
 		}
 		const QImage original = m_editDrafts.take(jobId);
@@ -2731,6 +3226,7 @@ namespace deck
 		int height
 	)
 	{
+		clearOutstandingJob(jobId);
 		SessionState* session = m_store->session(sessionKey);
 		PendingJob* job = session ? session->job(jobId) : nullptr;
 		Observation* observation = session ? session->observation(observationId) : nullptr;
@@ -2803,6 +3299,7 @@ namespace deck
 		int height
 	)
 	{
+		clearOutstandingJob(jobId);
 		SessionState* session = m_store->session(sessionKey);
 		PendingJob* job = session ? session->job(jobId) : nullptr;
 		if (!session || !job)
@@ -2857,6 +3354,7 @@ namespace deck
 
 	void SessionController::cancelCapture(const QString& jobId)
 	{
+		clearOutstandingJob(jobId);
 		m_editDrafts.remove(jobId);
 		PendingJob* job = nullptr;
 		SessionState* session = findSessionContainingJob(m_store, jobId, &job);
@@ -2938,6 +3436,7 @@ namespace deck
 		int height
 	)
 	{
+		clearOutstandingJob(jobId);
 		SessionState* session = m_store->session(sessionKey);
 		PendingJob* job = session ? session->job(jobId) : nullptr;
 		Observation* observation = session ? session->observation(observationId) : nullptr;
@@ -3000,6 +3499,7 @@ namespace deck
 		const QString& jobId, bool audioAvailable, const QString& error
 	)
 	{
+		clearOutstandingJob(jobId);
 		PendingJob* job = nullptr;
 		SessionState* session = findSessionContainingJob(m_store, jobId, &job);
 		if (!session || !job)
@@ -3093,7 +3593,7 @@ namespace deck
 			request.m_takeId = takeId;
 			request.m_audioPath = absoluteAudio;
 			request.m_prompt = projectPrompt(*session);
-			emit transcriptionRequested(request);
+			emitTranscriptionRequest(request);
 			if (saving)
 			{
 				if (BugDraft* savingDraft = session->draft(draftId))
@@ -3193,7 +3693,7 @@ namespace deck
 		request.m_observationId = observation->m_id;
 		request.m_audioPath = absoluteAudio;
 		request.m_prompt = projectPrompt(*session);
-		emit transcriptionRequested(request);
+		emitTranscriptionRequest(request);
 		maybeFinalize(*session);
 		emit stateChanged();
 	}
@@ -3202,6 +3702,7 @@ namespace deck
 		const QString& jobId, const TranscriptResult& result, const QString& error
 	)
 	{
+		clearOutstandingJob(jobId);
 		PendingJob* job = nullptr;
 		SessionState* session = findSessionContainingJob(m_store, jobId, &job);
 		if (!session || !job || job->m_status == QStringLiteral("done") ||
@@ -3432,7 +3933,7 @@ namespace deck
 				request.m_observationId = observation.m_id;
 				request.m_audioPath = m_store->absoluteMediaPath(*session, pendingJob->m_audioPath);
 				request.m_prompt = projectPrompt(*session);
-				emit transcriptionRequested(request);
+				emitTranscriptionRequest(request);
 			}
 			if (changed)
 			{
@@ -3476,7 +3977,7 @@ namespace deck
 					request.m_audioPath =
 						m_store->absoluteMediaPath(*session, pendingTake->m_audioPath);
 					request.m_prompt = projectPrompt(*session);
-					emit transcriptionRequested(request);
+					emitTranscriptionRequest(request);
 				}
 				if (draft.m_status == QStringLiteral("saving"))
 				{

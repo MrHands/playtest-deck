@@ -937,8 +937,72 @@ namespace deck
 		}
 	}
 
-	void ProjectStore::clearBoundary(const QString& projectId)
+	bool ProjectStore::updateBoundary(
+		const QString& projectId, const CaptureBoundaryConfig& boundary, QString* error
+	)
 	{
-		m_boundaries.remove(projectId);
+		const QString id = projectId.trimmed();
+		if (!validId(id) || !m_projects.contains(id))
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Project not found");
+			}
+			return false;
+		}
+		if (!boundary.isValid())
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Invalid capture area");
+			}
+			return false;
+		}
+		if (m_configPath.isEmpty())
+		{
+			if (error)
+			{
+				*error = QStringLiteral("No configuration path is loaded");
+			}
+			return false;
+		}
+		ProjectStore candidate = *this;
+		candidate.m_boundaries.insert(id, boundary);
+		if (!candidate.save(error))
+		{
+			return false;
+		}
+		*this = candidate;
+		return true;
+	}
+
+	bool ProjectStore::clearBoundary(const QString& projectId, QString* error)
+	{
+		const QString id = projectId.trimmed();
+		if (!validId(id) || !m_projects.contains(id))
+		{
+			if (error)
+			{
+				*error = QStringLiteral("Project not found");
+			}
+			return false;
+		}
+		if (m_configPath.isEmpty())
+		{
+			if (error)
+			{
+				*error = QStringLiteral("No configuration path is loaded");
+			}
+			return false;
+		}
+		ProjectStore candidate = *this;
+		candidate.m_boundaries.remove(id);
+		candidate.m_boundaryExtras.remove(id);
+		if (!candidate.save(error))
+		{
+			return false;
+		}
+		*this = candidate;
+		return true;
 	}
 } // namespace deck

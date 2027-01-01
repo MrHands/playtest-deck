@@ -100,7 +100,12 @@ namespace deck
 		const QMap<QString, CaptureBoundaryConfig>& boundaries() const;
 		std::optional<CaptureBoundaryConfig> boundary(const QString& projectId) const;
 		void setBoundary(const QString& projectId, const CaptureBoundaryConfig& boundary);
-		void clearBoundary(const QString& projectId);
+		bool updateBoundary(
+			const QString& projectId,
+			const CaptureBoundaryConfig& boundary,
+			QString* error = nullptr
+		);
+		bool clearBoundary(const QString& projectId, QString* error = nullptr);
 
 	private:
 		bool loadJson(const QString& file, QString* error);
