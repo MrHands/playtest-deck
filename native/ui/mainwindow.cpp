@@ -42,6 +42,20 @@
 
 namespace
 {
+	struct ProjectDialogGuard
+	{
+		explicit ProjectDialogGuard(deck::SessionController* controller)
+			: m_controller(controller)
+		{
+			m_controller->setProjectDialogOpen(true);
+		}
+		~ProjectDialogGuard()
+		{
+			m_controller->setProjectDialogOpen(false);
+		}
+		deck::SessionController* m_controller;
+	};
+
 	QIcon makeButtonIcon(const QString& color, const QString& glyph)
 	{
 		QPixmap pixmap(48, 48);
@@ -170,24 +184,28 @@ MainWindow::MainWindow(
 	header->addWidget(m_stateLabel);
 	layout->addLayout(header);
 
-	auto* projectRow = new QHBoxLayout;
-	projectRow->addWidget(new QLabel(QStringLiteral("Project:")));
+	auto* projectRow = new QGridLayout;
+	projectRow->addWidget(new QLabel(QStringLiteral("Project:")), 0, 0);
 	m_projectCombo = new QComboBox;
-	m_projectCombo->setMinimumWidth(260);
+	m_projectCombo->setMinimumWidth(180);
+	m_projectCombo->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
 	m_projectCombo->setObjectName(QStringLiteral("projectSelector"));
-	projectRow->addWidget(m_projectCombo);
+	projectRow->addWidget(m_projectCombo, 0, 1);
+	m_editProjectButton = new QPushButton(QStringLiteral("Edit project…"));
+	m_editProjectButton->setObjectName(QStringLiteral("editProject"));
+	projectRow->addWidget(m_editProjectButton, 0, 2);
 	m_manageProjectsButton = new QPushButton(QStringLiteral("Manage projects…"));
 	m_manageProjectsButton->setObjectName(QStringLiteral("manageProjects"));
-	projectRow->addWidget(m_manageProjectsButton);
+	projectRow->addWidget(m_manageProjectsButton, 0, 3);
 	m_elapsedLabel = new QLabel(QStringLiteral("00:00:00"));
-	m_elapsedLabel->setStyleSheet(QStringLiteral("font-family: monospace; font-size: 13pt;"));
-	projectRow->addWidget(m_elapsedLabel);
-	projectRow->addStretch(1);
+	m_elapsedLabel->setStyleSheet(QStringLiteral("color: #8d90a0;"));
 	m_sharingLabel = new QLabel(QStringLiteral("Capture sharing: OFF"));
 	m_sharingLabel->setStyleSheet(QStringLiteral("color: #8d90a0;"));
-	projectRow->addWidget(m_sharingLabel);
 	m_pendingLabel = new QLabel(QStringLiteral("Notes processing: 0"));
-	projectRow->addWidget(m_pendingLabel);
+	projectRow->addWidget(m_elapsedLabel, 1, 0);
+	projectRow->addWidget(m_sharingLabel, 1, 1, Qt::AlignLeft);
+	projectRow->addWidget(m_pendingLabel, 1, 2, 1, 2, Qt::AlignRight);
+	projectRow->setColumnStretch(1, 1);
 	layout->addLayout(projectRow);
 
 	m_emptyState = new QWidget;
@@ -373,6 +391,7 @@ MainWindow::MainWindow(
 	connect(m_settingsButton, &QPushButton::clicked, this, &MainWindow::onSettings);
 	connect(quit, &QPushButton::clicked, this, &MainWindow::onQuit);
 	connect(m_history, &QListWidget::itemSelectionChanged, this, &MainWindow::onHistorySelected);
+	connect(m_editProjectButton, &QPushButton::clicked, this, &MainWindow::openEditProject);
 	connect(m_manageProjectsButton, &QPushButton::clicked, this, &MainWindow::openManageProjects);
 	connect(
 		m_createFirstProjectButton, &QPushButton::clicked, this, &MainWindow::openCreateProject
@@ -733,12 +752,10 @@ void MainWindow::reloadProjects()
 
 void MainWindow::openCreateProject()
 {
-	m_controller->setProjectDialogOpen(true);
 	{
-		ProjectEditorDialog dialog(m_projects, m_controller, QString(), this);
-		dialog.exec();
+		ProjectDialogGuard guard(m_controller);
+		runProjectEditor(m_projects, m_controller, QString(), this);
 	}
-	m_controller->setProjectDialogOpen(false);
 	reloadProjects();
 }
 
@@ -769,12 +786,36 @@ void MainWindow::openImportConfiguration()
 
 void MainWindow::openManageProjects()
 {
-	m_controller->setProjectDialogOpen(true);
 	{
-		ProjectManagerDialog dialog(m_projects, m_controller, this);
+		ProjectDialogGuard guard(m_controller);
+		ProjectManagerDialog dialog(m_projects, m_controller, activeProjectId(), this);
 		dialog.exec();
 	}
-	m_controller->setProjectDialogOpen(false);
+	reloadProjects();
+}
+
+void MainWindow::openEditProject()
+{
+	const QString projectId = activeProjectId();
+	if (projectId.isEmpty())
+	{
+		setNotice(QStringLiteral("Select a project first."));
+		return;
+	}
+	openProjectEditor(projectId);
+}
+
+void MainWindow::openProjectEditor(const QString& projectId)
+{
+	if (projectId.isEmpty() || !m_projects->project(projectId))
+	{
+		setNotice(QStringLiteral("Select a project first."), true);
+		return;
+	}
+	{
+		ProjectDialogGuard guard(m_controller);
+		runProjectEditor(m_projects, m_controller, projectId, this);
+	}
 	reloadProjects();
 }
 
@@ -1085,6 +1126,10 @@ void MainWindow::refresh()
 		}
 	}
 	m_projectCombo->setEnabled(!active && m_projectCombo->count() > 0);
+	if (m_editProjectButton)
+	{
+		m_editProjectButton->setEnabled(!activeProjectId().isEmpty());
+	}
 
 	QString recordingKind;
 	if (!recording.isEmpty())

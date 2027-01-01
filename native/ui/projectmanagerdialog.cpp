@@ -6,6 +6,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSettings>
+#include <QStringList>
 #include <QVBoxLayout>
 
 #include "../core/sessioncontroller.hpp"
@@ -14,9 +15,13 @@
 #include "projectmanagerdialog.hpp"
 
 ProjectManagerDialog::ProjectManagerDialog(
-	deck::ProjectStore* projects, deck::SessionController* controller, QWidget* parent
+	deck::ProjectStore* projects,
+	deck::SessionController* controller,
+	const QString& initialProjectId,
+	QWidget* parent
 )
-	: QDialog(parent), m_projects(projects), m_controller(controller)
+	: QDialog(parent), m_projects(projects), m_controller(controller),
+	  m_initialProjectId(initialProjectId)
 {
 	setWindowTitle(QStringLiteral("Manage projects"));
 	resize(560, 420);
@@ -53,9 +58,7 @@ ProjectManagerDialog::ProjectManagerDialog(
 		this,
 		[this]()
 		{
-			const bool selected = !selectedProjectId().isEmpty();
-			m_edit->setEnabled(selected);
-			m_delete->setEnabled(selected);
+			updateSelectionState();
 		}
 	);
 	connect(
@@ -73,12 +76,15 @@ ProjectManagerDialog::ProjectManagerDialog(
 void ProjectManagerDialog::reload()
 {
 	const QString previous = selectedProjectId();
+	const QString preferred = previous.isEmpty() ? m_initialProjectId : previous;
+	m_initialProjectId.clear();
 	m_list->clear();
 	QMap<QString, int> labelCounts;
 	for (const auto& project : m_projects->projects())
 	{
 		labelCounts[project.m_label] += 1;
 	}
+	QListWidgetItem* preferredItem = nullptr;
 	for (const auto& project : m_projects->projects())
 	{
 		const QString label = labelCounts.value(project.m_label) > 1
@@ -86,18 +92,36 @@ void ProjectManagerDialog::reload()
 			: project.m_label;
 		auto* item = new QListWidgetItem(label, m_list);
 		item->setData(Qt::UserRole, project.m_id);
-		if (project.m_id == previous)
+		if (project.m_id == preferred)
 		{
-			item->setSelected(true);
+			preferredItem = item;
 		}
 	}
-	if (m_list->currentItem() == nullptr && m_list->count() > 0)
+	if (preferredItem)
+	{
+		m_list->setCurrentItem(preferredItem);
+	}
+	else if (m_list->currentItem() == nullptr && m_list->count() > 0)
 	{
 		m_list->setCurrentRow(0);
 	}
-	const bool selected = !selectedProjectId().isEmpty();
+	updateSelectionState();
+}
+
+void ProjectManagerDialog::updateSelectionState()
+{
+	const QString id = selectedProjectId();
+	const bool selected = !id.isEmpty();
 	m_edit->setEnabled(selected);
 	m_delete->setEnabled(selected);
+	if (!selected)
+	{
+		m_delete->setToolTip(QString());
+		return;
+	}
+	const deck::ProjectConflict conflict =
+		m_controller->projectConflict(id, deck::ProjectAction::RemoveProject);
+	m_delete->setToolTip(conflict.m_blocked ? conflict.m_reason : QString());
 }
 
 QString ProjectManagerDialog::selectedProjectId() const
@@ -108,8 +132,7 @@ QString ProjectManagerDialog::selectedProjectId() const
 
 void ProjectManagerDialog::createProject()
 {
-	ProjectEditorDialog dialog(m_projects, m_controller, QString(), this);
-	if (dialog.exec() == QDialog::Accepted)
+	if (runProjectEditor(m_projects, m_controller, QString(), this))
 	{
 		reload();
 	}
@@ -122,8 +145,7 @@ void ProjectManagerDialog::editProject()
 	{
 		return;
 	}
-	ProjectEditorDialog dialog(m_projects, m_controller, id, this);
-	if (dialog.exec() == QDialog::Accepted)
+	if (runProjectEditor(m_projects, m_controller, id, this))
 	{
 		reload();
 	}
@@ -135,6 +157,33 @@ void ProjectManagerDialog::deleteProject()
 	const auto project = m_projects->project(id);
 	if (id.isEmpty() || !project)
 	{
+		return;
+	}
+	const deck::ProjectConflict conflict =
+		m_controller->projectConflict(id, deck::ProjectAction::RemoveProject);
+	if (conflict.m_blocked)
+	{
+		QString details = conflict.m_reason;
+		QStringList lines;
+		if (!conflict.m_sessionId.isEmpty())
+		{
+			lines.append(QStringLiteral("Session: ") + conflict.m_sessionId);
+		}
+		if (!conflict.m_jobKind.isEmpty())
+		{
+			lines.append(QStringLiteral("Job kind: ") + conflict.m_jobKind);
+		}
+		if (!conflict.m_jobStatus.isEmpty())
+		{
+			lines.append(QStringLiteral("Job status: ") + conflict.m_jobStatus);
+		}
+		QMessageBox::warning(
+			this,
+			QStringLiteral("Delete project"),
+			lines.isEmpty()
+				? details
+				: details + QStringLiteral("\n\n") + lines.join(QLatin1Char('\n'))
+		);
 		return;
 	}
 	int retainedSessions = 0;

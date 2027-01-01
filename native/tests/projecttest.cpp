@@ -1,3 +1,4 @@
+#include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QComboBox>
@@ -10,6 +11,7 @@
 #include <QJsonObject>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSettings>
@@ -17,12 +19,14 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QUrl>
 #include <QWidget>
 #include <memory>
 
 #include "mainwindow.hpp"
 #include "projecteditordialog.hpp"
+#include "projectmanagerdialog.hpp"
 #include "projectstore.hpp"
 #include "projecttest.hpp"
 #include "sessioncontroller.hpp"
@@ -88,13 +92,13 @@ void ProjectTest::editorCreatesValidatesAndClearsBoundary()
 	auto* error = dialog.findChild<QLabel*>(QStringLiteral("projectError"));
 	auto* location = dialog.findChild<QLabel*>(QStringLiteral("sessionLocation"));
 	auto* boundarySummary = dialog.findChild<QLabel*>(QStringLiteral("boundarySummary"));
-	auto* clearBoundary = dialog.findChild<QCheckBox*>(QStringLiteral("clearCaptureBoundary"));
 	auto* save = dialog.findChild<QPushButton*>(QStringLiteral("saveProject"));
 	auto* suggestion = dialog.findChild<QPushButton*>(QStringLiteral("useProjectIdSuggestion"));
 	QVERIFY(
 		label && id && repo && prompt && editEvery && warning && error && location &&
-		boundarySummary && clearBoundary && save && suggestion
+		boundarySummary && save && suggestion
 	);
+	QVERIFY(!dialog.findChild<QCheckBox*>(QStringLiteral("clearCaptureBoundary")));
 
 	label->setText(QStringLiteral("Café Game 2"));
 	QCOMPARE(id->text(), QStringLiteral("caf-game-2"));
@@ -104,8 +108,8 @@ void ProjectTest::editorCreatesValidatesAndClearsBoundary()
 	prompt->setPlainText(QStringLiteral("vocabulary prompt"));
 	editEvery->setChecked(true);
 	QVERIFY(location->text().contains(QStringLiteral("caf-game-2")));
-	QVERIFY(boundarySummary->text().contains(QStringLiteral("No saved capture boundary")));
-	QVERIFY(clearBoundary->isHidden());
+	QVERIFY(boundarySummary->text().contains(QStringLiteral("No saved capture area")));
+	QVERIFY(boundarySummary->text().contains(QStringLiteral("Set capture area")));
 
 	save->click();
 	QCOMPARE(dialog.result(), static_cast<int>(QDialog::Accepted));
@@ -151,13 +155,19 @@ void ProjectTest::editorCreatesValidatesAndClearsBoundary()
 		&fixture.m_projects, fixture.m_controller.get(), QStringLiteral("caf-game-2")
 	);
 	auto* editSummary = editDialog.findChild<QLabel*>(QStringLiteral("boundarySummary"));
-	auto* editClear = editDialog.findChild<QCheckBox*>(QStringLiteral("clearCaptureBoundary"));
 	auto* editSave = editDialog.findChild<QPushButton*>(QStringLiteral("saveProject"));
 	QVERIFY(editSummary->text().contains(QStringLiteral("Test Window")));
-	QVERIFY(!editClear->isHidden());
-	editClear->setChecked(true);
+	QVERIFY(editSummary->text().contains(QStringLiteral("Clear area")));
+	QVERIFY(!editDialog.findChild<QCheckBox*>(QStringLiteral("clearCaptureBoundary")));
+	QSignalSpy changedSpy(fixture.m_controller.get(), &deck::SessionController::projectsChanged);
 	editSave->click();
 	QCOMPARE(editDialog.result(), static_cast<int>(QDialog::Accepted));
+	QCOMPARE(changedSpy.count(), 0);
+	QVERIFY(fixture.m_projects.boundary(QStringLiteral("caf-game-2")).has_value());
+	QString clearError;
+	QVERIFY(fixture.m_controller->clearProjectBoundary(
+		QStringLiteral("caf-game-2"), &clearError
+	));
 	QVERIFY(!fixture.m_projects.boundary(QStringLiteral("caf-game-2")).has_value());
 }
 
@@ -170,12 +180,15 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	auto* createFirst = window.findChild<QPushButton*>(QStringLiteral("createFirstProject"));
 	auto* importConfig = window.findChild<QPushButton*>(QStringLiteral("importExistingConfig"));
 	auto* manage = window.findChild<QPushButton*>(QStringLiteral("manageProjects"));
+	auto* edit = window.findChild<QPushButton*>(QStringLiteral("editProject"));
 	auto* start = window.findChild<QPushButton*>(QStringLiteral("startSession"));
 	auto* review = window.findChild<QPushButton*>(QStringLiteral("reviewSessions"));
-	QVERIFY(combo && emptyState && createFirst && importConfig && manage && start && review);
+	QVERIFY(combo && emptyState && createFirst && importConfig && manage && edit && start &&
+			review);
 	QCOMPARE(combo->count(), 0);
 	QVERIFY(!emptyState->isHidden());
 	QVERIFY(!start->isEnabled());
+	QVERIFY(!edit->isEnabled());
 	QVERIFY(review->isEnabled());
 	QVERIFY(createFirst->isEnabled());
 	QVERIFY(importConfig->isEnabled());
@@ -189,6 +202,7 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	QCOMPARE(combo->currentData().toString(), QStringLiteral("demo"));
 	QVERIFY(emptyState->isHidden());
 	QVERIFY(start->isEnabled());
+	QVERIFY(edit->isEnabled());
 	QSettings settings;
 	QCOMPARE(settings.value(QStringLiteral("lastProjectId")).toString(), QStringLiteral("demo"));
 
@@ -196,7 +210,91 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	QCOMPARE(combo->count(), 0);
 	QVERIFY(!emptyState->isHidden());
 	QVERIFY(!start->isEnabled());
+	QVERIFY(!edit->isEnabled());
 	QVERIFY(review->isEnabled());
+}
+
+void ProjectTest::directEditAndManagePreselectProject()
+{
+	ProjectFixture fixture;
+	deck::ProjectConfig first;
+	first.m_id = QStringLiteral("ssrd");
+	first.m_label = QStringLiteral("SSRD");
+	QVERIFY(fixture.m_controller->createProject(first).m_accepted);
+	deck::ProjectConfig second;
+	second.m_id = QStringLiteral("ssrd-two");
+	second.m_label = QStringLiteral("SSRD");
+	QVERIFY(fixture.m_controller->createProject(second).m_accepted);
+
+	ProjectManagerDialog manager(&fixture.m_projects, fixture.m_controller.get(), QStringLiteral("ssrd-two"));
+	auto* list = manager.findChild<QListWidget*>(QStringLiteral("projectList"));
+	QVERIFY(list);
+	QVERIFY(list->currentItem());
+	QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), QStringLiteral("ssrd-two"));
+	QCOMPARE(list->item(0)->text(), QStringLiteral("SSRD (ssrd)"));
+	QCOMPARE(list->item(1)->text(), QStringLiteral("SSRD (ssrd-two)"));
+
+	deck::ProjectConfig renamed = second;
+	renamed.m_label = QStringLiteral("SSRD edited");
+	QVERIFY(fixture.m_controller->updateProject(renamed).m_accepted);
+	QVERIFY(list->currentItem());
+	QCOMPARE(list->currentItem()->data(Qt::UserRole).toString(), QStringLiteral("ssrd-two"));
+	QCOMPARE(list->item(1)->text(), QStringLiteral("SSRD edited"));
+
+	ProjectEditorDialog cancelDialog(
+		&fixture.m_projects, fixture.m_controller.get(), QStringLiteral("ssrd")
+	);
+	auto* cancelLabel = cancelDialog.findChild<QLineEdit*>(QStringLiteral("projectLabel"));
+	QVERIFY(cancelLabel);
+	QCOMPARE(cancelLabel->text(), QStringLiteral("SSRD"));
+	cancelLabel->setText(QStringLiteral("Should not save"));
+	cancelDialog.reject();
+	QCOMPARE(
+		fixture.m_projects.project(QStringLiteral("ssrd"))->m_label, QStringLiteral("SSRD")
+	);
+
+	MainWindow window(&fixture.m_projects, fixture.m_controller.get());
+	auto* combo = window.findChild<QComboBox*>(QStringLiteral("projectSelector"));
+	auto* edit = window.findChild<QPushButton*>(QStringLiteral("editProject"));
+	QVERIFY(combo && edit);
+	const int targetIndex = combo->findData(QStringLiteral("ssrd-two"));
+	QVERIFY(targetIndex >= 0);
+	combo->setCurrentIndex(targetIndex);
+	QString editedId;
+	QTimer::singleShot(
+		0,
+		[&editedId]()
+		{
+			auto* dialog =
+				qobject_cast<ProjectEditorDialog*>(QApplication::activeModalWidget());
+			if (!dialog)
+			{
+				return;
+			}
+			auto* id = dialog->findChild<QLineEdit*>(QStringLiteral("projectId"));
+			auto* label = dialog->findChild<QLineEdit*>(QStringLiteral("projectLabel"));
+			auto* save = dialog->findChild<QPushButton*>(QStringLiteral("saveProject"));
+			if (!id || !label || !save)
+			{
+				dialog->reject();
+				return;
+			}
+			editedId = id->text();
+			label->setText(QStringLiteral("SSRD saved"));
+			save->click();
+		}
+	);
+	edit->click();
+	QCOMPARE(editedId, QStringLiteral("ssrd-two"));
+	QCOMPARE(
+		fixture.m_projects.project(QStringLiteral("ssrd-two"))->m_label,
+		QStringLiteral("SSRD saved")
+	);
+	QCOMPARE(
+		fixture.m_projects.project(QStringLiteral("ssrd-two"))->m_id, QStringLiteral("ssrd-two")
+	);
+	QCOMPARE(combo->currentData().toString(), QStringLiteral("ssrd-two"));
+	QVERIFY(combo->currentText().contains(QStringLiteral("SSRD saved")));
 }
 
 void ProjectTest::mainWindowRetrySaveAppearsAfterFailure()

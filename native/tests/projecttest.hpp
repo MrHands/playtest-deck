@@ -10,6 +10,7 @@ private slots:
 	void initTestCase();
 	void editorCreatesValidatesAndClearsBoundary();
 	void mainWindowEmptyStateAndProjectSelection();
+	void directEditAndManagePreselectProject();
 	void mainWindowRetrySaveAppearsAfterFailure();
 	void speechSettingsPanelReachesReadyWithFakeWorker();
 

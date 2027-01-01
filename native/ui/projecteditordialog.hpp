@@ -35,6 +35,7 @@ private:
 	void onIdChanged();
 	void onRepoChanged();
 	void updateBoundarySummary();
+	void setError(const QString& message);
 	QString suggestedAvailableId() const;
 
 	deck::ProjectStore* m_projects;
@@ -45,7 +46,6 @@ private:
 	QLineEdit* m_repoEdit;
 	QPlainTextEdit* m_promptEdit;
 	QCheckBox* m_editEveryCheck;
-	QCheckBox* m_clearBoundaryCheck;
 	QLabel* m_sessionLocation;
 	QLabel* m_boundarySummary;
 	QLabel* m_warning;
@@ -54,3 +54,10 @@ private:
 	QPushButton* m_saveButton;
 	bool m_idEditedByUser = false;
 };
+
+bool runProjectEditor(
+	deck::ProjectStore* projects,
+	deck::SessionController* controller,
+	const QString& projectId,
+	QWidget* parent = nullptr
+);

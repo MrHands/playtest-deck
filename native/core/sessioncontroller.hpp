@@ -109,7 +109,6 @@ namespace deck
 		CommandResult execute(const Command& command);
 		CommandResult createProject(const ProjectConfig& project);
 		CommandResult updateProject(const ProjectConfig& project);
-		CommandResult updateProject(const ProjectConfig& project, bool clearBoundary);
 		CommandResult removeProject(const QString& id);
 		CommandResult importLegacyConfiguration(const QString& legacyFile);
 		ProjectConflict projectConflict(const QString& projectId, ProjectAction action) const;

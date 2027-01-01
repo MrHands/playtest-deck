@@ -830,38 +830,6 @@ namespace deck
 		return CommandResult::success({}, QJsonObject());
 	}
 
-	CommandResult SessionController::updateProject(const ProjectConfig& project, bool clearBoundary)
-	{
-		const ProjectConflict metadataConflict =
-			projectConflict(project.m_id, ProjectAction::EditMetadata);
-		if (metadataConflict.m_blocked)
-		{
-			return CommandResult::failure(409, metadataConflict.m_reason, {});
-		}
-		if (clearBoundary)
-		{
-			const ProjectConflict boundaryConflict =
-				projectConflict(project.m_id, ProjectAction::ClearBoundary);
-			if (boundaryConflict.m_blocked)
-			{
-				return CommandResult::failure(409, boundaryConflict.m_reason, {});
-			}
-		}
-		QString error;
-		if (!m_projects->updateProject(project, clearBoundary, &error))
-		{
-			return CommandResult::failure(
-				409, error.isEmpty() ? QStringLiteral("Could not update project") : error, {}
-			);
-		}
-		if (clearBoundary)
-		{
-			m_boundaryGenerations.insert(project.m_id, ++m_nextBoundaryGeneration);
-		}
-		emit projectsChanged();
-		return CommandResult::success({}, QJsonObject());
-	}
-
 	CommandResult SessionController::importLegacyConfiguration(const QString& legacyFile)
 	{
 		if (const auto* active = m_store->activeSession())

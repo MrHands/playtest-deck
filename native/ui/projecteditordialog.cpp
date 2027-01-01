@@ -64,11 +64,7 @@ ProjectEditorDialog::ProjectEditorDialog(
 	m_boundarySummary = new QLabel;
 	m_boundarySummary->setObjectName(QStringLiteral("boundarySummary"));
 	m_boundarySummary->setWordWrap(true);
-	form->addRow(QStringLiteral("Capture boundary"), m_boundarySummary);
-	m_clearBoundaryCheck =
-		new QCheckBox(QStringLiteral("Clear this project's saved capture boundary"));
-	m_clearBoundaryCheck->setObjectName(QStringLiteral("clearCaptureBoundary"));
-	form->addRow(QString(), m_clearBoundaryCheck);
+	form->addRow(QStringLiteral("Capture area"), m_boundarySummary);
 	m_editEveryCheck = new QCheckBox(QStringLiteral("Edit every screenshot after capture"));
 	m_editEveryCheck->setObjectName(QStringLiteral("editEveryScreenshot"));
 	form->addRow(QString(), m_editEveryCheck);
@@ -76,7 +72,7 @@ ProjectEditorDialog::ProjectEditorDialog(
 	m_error = new QLabel;
 	m_error->setObjectName(QStringLiteral("projectError"));
 	m_error->setWordWrap(true);
-	m_error->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+	m_error->setTextInteractionFlags(Qt::TextSelectableByMouse);
 	layout->addWidget(m_error);
 	m_useSuggestion = new QPushButton;
 	m_useSuggestion->setObjectName(QStringLiteral("useProjectIdSuggestion"));
@@ -233,20 +229,18 @@ void ProjectEditorDialog::updateBoundarySummary()
 {
 	const auto boundary = m_projects->boundary(m_originalId);
 	const bool hasBoundary = boundary.has_value() && boundary->isValid();
-	m_clearBoundaryCheck->setVisible(hasBoundary);
-	m_clearBoundaryCheck->setEnabled(hasBoundary);
-	m_clearBoundaryCheck->setChecked(false);
 	if (!hasBoundary)
 	{
 		m_boundarySummary->setText(QStringLiteral(
-			"No saved capture boundary. Each capture uses the selected source or region."
+			"No saved capture area. Choose one in the deck with Set capture area before your "
+			"first screenshot."
 		));
 		return;
 	}
 	QString rectangle;
 	if (boundary->m_fullWindow)
 	{
-		rectangle = QStringLiteral("whole window");
+		rectangle = QStringLiteral("Full window");
 	}
 	else
 	{
@@ -256,7 +250,9 @@ void ProjectEditorDialog::updateBoundarySummary()
 						.arg(boundary->m_rectangle.width())
 						.arg(boundary->m_rectangle.height());
 	}
-	m_boundarySummary->setText(QStringLiteral("%1 · %2\n%3 · %4×%5 source pixels · scale %6")
+	m_boundarySummary->setText(QStringLiteral("%1 · %2\n%3 · %4×%5 source pixels · scale %6\n"
+											  "Change or clear this area in the deck with Set "
+											  "capture area or Clear area.")
 								   .arg(
 									   boundary->m_sourceKind,
 									   boundary->m_sourceHint,
@@ -265,6 +261,15 @@ void ProjectEditorDialog::updateBoundarySummary()
 									   QString::number(boundary->m_pixelHeight),
 									   QString::number(boundary->m_scale)
 								   ));
+}
+
+void ProjectEditorDialog::setError(const QString& message)
+{
+	m_error->setStyleSheet(QStringLiteral(
+		"color: #ffffff; background-color: #7a1c14; border-radius: 4px; padding: 6px; "
+		"font-weight: 600;"
+	));
+	m_error->setText(QStringLiteral("⚠ ") + message);
 }
 
 QString ProjectEditorDialog::suggestedAvailableId() const
@@ -309,38 +314,103 @@ bool ProjectEditorDialog::commit(QString* error)
 	project.m_repo = m_repoEdit->text().trimmed();
 	project.m_prompt = m_promptEdit->toPlainText().trimmed();
 	QString message;
-	const bool clearBoundary = m_clearBoundaryCheck->isChecked();
-	const deck::CommandResult result = creating()
-		? m_controller->createProject(project)
-		: m_controller->updateProject(project, clearBoundary);
+	QSettings settings;
+	const bool editPreference = m_editEveryCheck->isChecked();
+	if (!creating())
+	{
+		const auto existing = m_projects->project(m_originalId);
+		if (!existing)
+		{
+			message = QStringLiteral("Project no longer exists");
+			setError(message);
+			if (error)
+			{
+				*error = message;
+			}
+			return false;
+		}
+		const bool metadataChanged = existing->m_label != project.m_label ||
+			existing->m_repo != project.m_repo || existing->m_prompt != project.m_prompt ||
+			existing->m_id != id;
+		const bool preferenceChanged =
+			settings.value(QStringLiteral("editEveryScreenshot/") + m_originalId, false).toBool() !=
+			editPreference;
+		if (!metadataChanged && !preferenceChanged)
+		{
+			m_error->clear();
+			accept();
+			return true;
+		}
+		const deck::ProjectConflict conflict =
+			m_controller->projectConflict(id, deck::ProjectAction::EditMetadata);
+		if (conflict.m_blocked)
+		{
+			setError(conflict.m_reason);
+			if (error)
+			{
+				*error = conflict.m_reason;
+			}
+			return false;
+		}
+		if (metadataChanged)
+		{
+			const deck::CommandResult result = m_controller->updateProject(project);
+			if (!result.m_accepted)
+			{
+				message = result.m_error.isEmpty() ? QStringLiteral("Could not save project")
+												   : result.m_error;
+				setError(message);
+				if (error)
+				{
+					*error = message;
+				}
+				return false;
+			}
+		}
+		settings.setValue(
+			QStringLiteral("editEveryScreenshot/") + m_originalId, editPreference
+		);
+		m_error->clear();
+		accept();
+		return true;
+	}
+
+	const deck::CommandResult result = m_controller->createProject(project);
 	if (!result.m_accepted)
 	{
 		message =
 			result.m_error.isEmpty() ? QStringLiteral("Could not save project") : result.m_error;
-		if (creating())
+		const QString suggestion = suggestedAvailableId();
+		if (!suggestion.isEmpty() && suggestion != id &&
+			(message.contains(QStringLiteral("exists")) ||
+			 message.contains(QStringLiteral("retired")) ||
+			 message.contains(QStringLiteral("owned")) ||
+			 message.contains(QStringLiteral("reserved"))))
 		{
-			const QString suggestion = suggestedAvailableId();
-			if (!suggestion.isEmpty() && suggestion != id &&
-				(message.contains(QStringLiteral("exists")) ||
-				 message.contains(QStringLiteral("retired")) ||
-				 message.contains(QStringLiteral("owned")) ||
-				 message.contains(QStringLiteral("reserved"))))
-			{
-				message += QStringLiteral("\nSuggested ID: ") + suggestion;
-				m_useSuggestion->setText(QStringLiteral("Use suggested ID: ") + suggestion);
-				m_useSuggestion->setVisible(true);
-			}
+			message += QStringLiteral("\nSuggested ID: ") + suggestion;
+			m_useSuggestion->setText(QStringLiteral("Use suggested ID: ") + suggestion);
+			m_useSuggestion->setVisible(true);
 		}
-		m_error->setText(message);
+		setError(message);
 		if (error)
 		{
 			*error = message;
 		}
 		return false;
 	}
-	QSettings settings;
-	settings.setValue(QStringLiteral("editEveryScreenshot/") + id, m_editEveryCheck->isChecked());
+	settings.setValue(QStringLiteral("editEveryScreenshot/") + id, editPreference);
 	m_error->clear();
 	accept();
 	return true;
+}
+
+bool runProjectEditor(
+	deck::ProjectStore* projects,
+	deck::SessionController* controller,
+	const QString& projectId,
+	QWidget* parent
+)
+{
+	ProjectEditorDialog dialog(projects, controller, projectId, parent);
+	return dialog.exec() == QDialog::Accepted;
 }

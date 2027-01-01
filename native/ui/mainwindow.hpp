@@ -71,6 +71,8 @@ private:
 	void openCreateProject();
 	void openImportConfiguration();
 	void openManageProjects();
+	void openEditProject();
+	void openProjectEditor(const QString& projectId);
 	bool promptSpeechSetupForDictation();
 	QString activeProjectId() const;
 	void setNotice(const QString& text, bool error = false, const QString& details = QString());
@@ -100,6 +102,7 @@ private:
 	QPushButton* m_hideButton;
 	QPushButton* m_settingsButton;
 	QPushButton* m_retrySaveButton;
+	QPushButton* m_editProjectButton;
 	QPushButton* m_manageProjectsButton;
 	QPushButton* m_createFirstProjectButton;
 	QPushButton* m_importConfigButton;
