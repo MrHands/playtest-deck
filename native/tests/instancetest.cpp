@@ -21,6 +21,7 @@
 #include "projectstore.hpp"
 #include "sessioncontroller.hpp"
 #include "sessionstore.hpp"
+#include "speechruntime.hpp"
 #include "traycontroller.hpp"
 
 namespace
@@ -368,4 +369,137 @@ void InstanceTest::diagnosticsSetupUsesInstalledWorkerLayout()
 	dialog.checkWorker();
 	QVERIFY(workerResult->text().contains(QStringLiteral("Restore installation")));
 }
+void InstanceTest::diagnosticsReportsDevelopmentRuntimeAndRecovery()
+{
+	QTemporaryDir temporary;
+	QVERIFY(temporary.isValid());
+	const QDir root(temporary.path());
+	QJsonObject project;
+	project.insert(QStringLiteral("label"), QStringLiteral("Demo"));
+	QJsonObject projects;
+	projects.insert(QStringLiteral("demo"), project);
+	QJsonObject recording;
+	recording.insert(QStringLiteral("maxSeconds"), 30);
+	QJsonObject whisper;
+	whisper.insert(QStringLiteral("model"), QStringLiteral("small"));
+	whisper.insert(QStringLiteral("device"), QStringLiteral("cpu"));
+	whisper.insert(QStringLiteral("computeType"), QStringLiteral("int8"));
+	QJsonObject config;
+	config.insert(QStringLiteral("outputDir"), QStringLiteral("sessions"));
+	config.insert(QStringLiteral("projects"), projects);
+	config.insert(QStringLiteral("recording"), recording);
+	config.insert(QStringLiteral("whisper"), whisper);
+	const QString configPath = root.filePath(QStringLiteral("config.json"));
+	QFile configFile(configPath);
+	QVERIFY(configFile.open(QIODevice::WriteOnly));
+	configFile.write(QJsonDocument(config).toJson());
+	configFile.close();
+	deck::ProjectStore store;
+	QString error;
+	QVERIFY2(store.load(configPath, &error), qPrintable(error));
+
+	const QString sourceDir = root.filePath(QStringLiteral("source checkout"));
+	const QString buildDir = root.filePath(QStringLiteral("build tree"));
+	const QString appDir = QDir(buildDir).filePath(QStringLiteral("native/Debug"));
+	const QString shareDir = QDir(buildDir).filePath(QStringLiteral("share/playtest-deck"));
+	const QString runtimeRoot = QDir(buildDir).filePath(QStringLiteral("worker-runtime"));
+	QDir().mkpath(appDir);
+	const auto writeFile = [](const QString& path, const QByteArray& bytes)
+	{
+		QDir().mkpath(QFileInfo(path).absolutePath());
+		QFile output(path);
+		QVERIFY(output.open(QIODevice::WriteOnly));
+		output.write(bytes);
+	};
+	QJsonObject marker;
+	marker.insert(QStringLiteral("format"), QStringLiteral("playtest-deck-development-layout"));
+	marker.insert(QStringLiteral("version"), 1);
+	marker.insert(QStringLiteral("sourceDirectory"), sourceDir);
+	marker.insert(QStringLiteral("buildDirectory"), buildDir);
+	marker.insert(QStringLiteral("runtimeDirectory"), runtimeRoot);
+	writeFile(
+		QDir(shareDir).filePath(QStringLiteral("development-layout.json")),
+		QJsonDocument(marker).toJson()
+	);
+	writeFile(QDir(shareDir).filePath(QStringLiteral("worker.py")), "worker");
+	QJsonObject modelFile;
+	modelFile.insert(QStringLiteral("path"), QStringLiteral("model.bin"));
+	modelFile.insert(QStringLiteral("url"), QStringLiteral("file:///missing/model.bin"));
+	modelFile.insert(QStringLiteral("size"), 1);
+	modelFile.insert(
+		QStringLiteral("sha256"),
+		QStringLiteral("0000000000000000000000000000000000000000000000000000000000000000")
+	);
+	QJsonObject model;
+	model.insert(QStringLiteral("id"), QStringLiteral("small"));
+	model.insert(QStringLiteral("displayName"), QStringLiteral("Tiny"));
+	model.insert(QStringLiteral("revision"), QStringLiteral("rev-1"));
+	model.insert(QStringLiteral("files"), QJsonArray{modelFile});
+	QJsonObject manifest;
+	manifest.insert(QStringLiteral("format"), QStringLiteral("playtest-deck-model-manifest"));
+	manifest.insert(QStringLiteral("version"), 1);
+	manifest.insert(QStringLiteral("models"), QJsonArray{model});
+	writeFile(
+		QDir(shareDir).filePath(QStringLiteral("model-manifest.json")),
+		QJsonDocument(manifest).toJson()
+	);
+	writeFile(
+		QDir(runtimeRoot)
+			.filePath(
+#ifdef Q_OS_WIN
+				QStringLiteral("python.exe")
+#else
+				QStringLiteral("bin/python")
+#endif
+			),
+		"stub"
+	);
+	writeFile(QDir(runtimeRoot).filePath(QStringLiteral("worker.py")), "worker");
+	writeFile(
+		QDir(runtimeRoot).filePath(QStringLiteral("runtime.json")),
+		QByteArrayLiteral("{\"version\":\"dev-1\"}")
+	);
+
+	deck::SpeechModelManager modelManager(
+		root.filePath(QStringLiteral("model cache")),
+		deck::SpeechRuntimeResolver::defaultModelManifestPath(appDir)
+	);
+	deck::SpeechSetupController setup(&store, &modelManager);
+	setup.setApplicationDirectory(appDir);
+	setup.setWorkingDirectory(root.filePath(QStringLiteral("unrelated working directory")));
+	QCOMPARE(setup.state(), deck::SpeechSetupController::State::RuntimeReadyModelAbsent);
+
+	DiagnosticsDialog dialog(&store, &setup, {}, {}, nullptr);
+	QString workerText;
+	for (QLabel* label : dialog.findChildren<QLabel*>())
+	{
+		if (label->text().contains(QStringLiteral("State: model-absent")))
+		{
+			workerText = label->text();
+		}
+	}
+	QVERIFY2(
+		workerText.contains(QStringLiteral("Runtime discovery: development-private-runtime")),
+		qPrintable(workerText)
+	);
+	QVERIFY2(
+		workerText.contains(QStringLiteral("Missing components: speech fixture")),
+		qPrintable(workerText)
+	);
+	QVERIFY2(workerText.contains(QStringLiteral("Recovery command:")), qPrintable(workerText));
+	QVERIFY2(
+		workerText.contains(QStringLiteral("setup-development-runtime")), qPrintable(workerText)
+	);
+	QPlainTextEdit* details =
+		dialog.findChild<QPlainTextEdit*>(QStringLiteral("diagnosticsTechnicalDetails"));
+	QVERIFY(details);
+	QVERIFY(details->toPlainText().contains(
+		QStringLiteral("Worker runtime discovery: development-private-runtime")
+	));
+	QVERIFY(details->toPlainText().contains(
+		QStringLiteral("Missing runtime components: speech fixture")
+	));
+	QVERIFY(details->toPlainText().contains(QStringLiteral("Recovery command:")));
+}
+
 QTEST_MAIN(InstanceTest)

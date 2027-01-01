@@ -196,10 +196,7 @@ namespace deck
 		{
 			return QDir::cleanPath(overridePath);
 		}
-		return QDir::cleanPath(
-			QDir(applicationDirectory)
-				.absoluteFilePath(QStringLiteral("../share/playtest-deck/model-manifest.json"))
-		);
+		return SpeechRuntimeResolver::defaultModelManifestPath(applicationDirectory);
 	}
 
 	QString SpeechModelManager::defaultCacheRoot()
@@ -1177,12 +1174,7 @@ namespace deck
 		{
 			return QDir::cleanPath(overridePath);
 		}
-		return QDir::cleanPath(
-			QDir(m_applicationDirectory)
-				.absoluteFilePath(
-					QStringLiteral("../share/playtest-deck/fixtures/speech/transcription-check.wav")
-				)
-		);
+		return SpeechRuntimeResolver::defaultSpeechFixturePath(m_applicationDirectory);
 	}
 
 	QString SpeechSetupController::runtimeKey() const
@@ -1217,15 +1209,24 @@ namespace deck
 		QStringList lines;
 		lines.append(QStringLiteral("State: ") + stateName());
 		lines.append(QStringLiteral("Summary: ") + m_summary);
-		if (m_runtime.m_state != SpeechRuntime::State::Missing || !m_runtime.m_script.isEmpty())
-		{
-			lines.append(QStringLiteral("Runtime: ") + m_runtime.describe());
-		}
+		lines.append(QStringLiteral("Runtime: ") + m_runtime.describe());
+		lines.append(QStringLiteral("Runtime discovery: ") + m_runtime.discoveryName());
+		lines.append(
+			QStringLiteral("Missing components: ") +
+			(m_runtime.m_missingComponents.isEmpty()
+				 ? QStringLiteral("none")
+				 : m_runtime.m_missingComponents.join(QStringLiteral(", ")))
+		);
+		lines.append(
+			QStringLiteral("Recovery command: ") +
+			(m_runtime.m_recoveryCommand.isEmpty() ? QStringLiteral("none")
+												   : m_runtime.m_recoveryCommand)
+		);
 		if (!m_details.isEmpty())
 		{
 			lines.append(QStringLiteral("Details: ") + m_details);
 		}
-		if (!m_runtime.m_error.isEmpty())
+		if (!m_runtime.m_error.isEmpty() && m_runtime.m_state != SpeechRuntime::State::Missing)
 		{
 			lines.append(QStringLiteral("Runtime error: ") + m_runtime.m_error);
 		}
@@ -1441,7 +1442,8 @@ namespace deck
 						appendLog(QStringLiteral("Verifying restored model installation offline"));
 						if (!verifyOffline())
 						{
-							appendLog(QStringLiteral("Restored model verification could not start"));
+							appendLog(QStringLiteral("Restored model verification could not start")
+							);
 						}
 					}
 					return;

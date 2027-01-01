@@ -316,6 +316,17 @@ QString DiagnosticsDialog::technicalDetails() const
 			QStringLiteral("Worker runtime state: ") + runtime.stateName() + QLatin1Char('\n') +
 			runtime.describe()
 		);
+		lines.append(QStringLiteral("Worker runtime discovery: ") + runtime.discoveryName());
+		lines.append(
+			QStringLiteral("Missing runtime components: ") +
+			(runtime.m_missingComponents.isEmpty()
+				 ? QStringLiteral("(none)")
+				 : runtime.m_missingComponents.join(QStringLiteral(", ")))
+		);
+		if (!runtime.m_recoveryCommand.isEmpty())
+		{
+			lines.append(QStringLiteral("Recovery command: ") + runtime.m_recoveryCommand);
+		}
 		const QString modelInvocationPath = !m_speechSetup->resolvedModelPath().isEmpty()
 			? m_speechSetup->resolvedModelPath()
 			: !m_speechSetup->modelStatus().m_directory.isEmpty()

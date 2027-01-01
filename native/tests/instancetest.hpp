@@ -10,5 +10,6 @@ private slots:
 	void requestsAreBoundedValidatedAndIdempotent();
 	void diagnosticsDialogGeneratesLaunchersForAllProjects();
 	void diagnosticsSetupUsesInstalledWorkerLayout();
+	void diagnosticsReportsDevelopmentRuntimeAndRecovery();
 	void trayFallbackKeepsWindowUsable();
 };

@@ -64,10 +64,13 @@ ctest --preset dev --output-on-failure
 ```
 
 Build output is under ignored `solution/`; the product is `solution/native/playtest-deck`
-(`playtest-deck.exe` on Windows) and the CLI is `solution/native/playtest-deck-cli`. Keep the
-selected Qt kit's `bin` directory on `PATH` for test executables and CTest unless the runtime is
-deployed separately. On Windows, building `playtest-deck` and `playtest-deck-probe` runs Qt's
-`windeployqt` beside the executable. CTest covers native storage/session/audio/UI/IPC/CLI/report
+(`playtest-deck.exe` on Windows) and the CLI is `solution/native/playtest-deck-cli`. Building
+`playtest-deck` also runs the `development-assets` target, which stages `worker.py`,
+`model-manifest.json` and `fixtures/speech/transcription-check.wav` into the build-tree
+`share/playtest-deck` layout. Keep the selected Qt kit's `bin` directory on `PATH` for test
+executables and CTest unless the runtime is deployed separately. On Windows, building
+`playtest-deck` and `playtest-deck-probe` runs Qt's `windeployqt` beside the executable. CTest
+covers native storage/session/audio/UI/IPC/CLI/report
 behavior, contract fixtures under `native/testsupport/fixtures/`, and the deployment script checks,
 including the `no-http-listener` package/source check. Never recover real sessions in tests.
 
@@ -161,10 +164,27 @@ installation, run `prettier --check "**/*.md"`.
 
 ## Local speech
 
-Use `native/deploy/setup-worker.sh` for the developer environment. Unpackaged builds use
-`PLAYTEST_DEVELOPER_MODE=1` with `worker/.venv` and `worker/worker.py`. Trusted explicit overrides
-are `PLAYTEST_WORKER_PYTHON` and `PLAYTEST_WORKER`. A configured custom interpreter is also
-supported. Production must never discover scripts, interpreters or config from the launch directory.
+Development builds resolve the worker runtime, model manifest and speech fixture from the
+executable's build tree, not the launch directory, so they work when started from Explorer, Visual
+Studio, VS Code or an unrelated working directory. Discovery reuses `<build>/worker-runtime`
+(`solution/worker-runtime` in the dev preset) directly without copying the hundreds of megabytes of
+runtime files, then falls back to the repository's `worker/.venv` with the staged or source worker
+script. If neither exists, run the explicit, idempotent bootstrap target (it may download
+dependencies; ordinary builds never download):
+
+```sh
+cmake --build solution --target setup-development-runtime
+# or with the dev preset
+cmake --build --preset dev --target setup-development-runtime
+```
+
+The target stages the development assets and runs `native/deploy/stage-worker-runtime.ps1` on
+Windows or `native/deploy/setup-worker.sh` on Unix, skipping work when a complete runtime or venv
+already exists. Diagnostics reports the resolved runtime, discovery method, missing components and
+the exact recovery command. Trusted explicit overrides remain `PLAYTEST_WORKER_PYTHON` and
+`PLAYTEST_WORKER`; explicit `PLAYTEST_DEVELOPER_MODE=1` retains the working-directory developer
+fallback, and a configured custom interpreter is also supported. Production must never discover
+scripts, interpreters or config from the launch directory.
 
 Keep the worker protocol on stdout and diagnostics on stderr. Separate runtime availability, model
 integrity and successful inference. Download only with consent. Stage separately, verify manifest

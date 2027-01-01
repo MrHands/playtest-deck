@@ -3,6 +3,33 @@ if(NOT TARGET playtest-deck)
 endif()
 
 set(DECK_PACKAGE_SCRIPT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
+add_custom_target(
+    development-assets
+    ALL
+    COMMAND
+        "${CMAKE_COMMAND}"
+        "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+        -P
+        "${DECK_PACKAGE_SCRIPT_DIR}/stage-development-assets.cmake"
+    COMMENT "Staging development worker assets into the build tree"
+    VERBATIM
+)
+add_dependencies(playtest-deck development-assets)
+
+add_custom_target(
+    setup-development-runtime
+    COMMAND
+        "${CMAKE_COMMAND}"
+        "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}"
+        "-DBUILD_DIR=${CMAKE_BINARY_DIR}"
+        -P
+        "${DECK_PACKAGE_SCRIPT_DIR}/setup-development-runtime.cmake"
+    COMMENT "Bootstrapping the development worker runtime (explicit, network-capable)"
+    VERBATIM
+)
+add_dependencies(setup-development-runtime development-assets)
 if(WIN32)
     find_program(DECK_POWERSHELL NAMES pwsh powershell)
     if(DECK_POWERSHELL)

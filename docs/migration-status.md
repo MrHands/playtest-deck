@@ -772,3 +772,33 @@ was available.
   AppImage/clean-account and desktop dependency checks; KI-4, KI-5, KI-6 and KI-11 are unchanged and
   production Wayland capture remains disabled under G2. Remaining work is recorded in the Linux
   release checks plan.
+
+## Development Runtime Discovery Fix (2027-01-01)
+
+Local builds failed to locate the worker runtime, model manifest and speech fixture because
+development assets were never staged and unpackaged discovery depended on the working directory.
+
+- Added the automatic `development-assets` target to stage `worker.py`, `model-manifest.json`,
+  `fixtures/speech/transcription-check.wav` and a development layout marker under the build-tree
+  `share/playtest-deck` directory. Discovery reuses `<build>/worker-runtime`
+  (`solution/worker-runtime`) directly without copying runtime files, falls back to the repository
+  `worker/.venv` and resolves all development assets from the executable's build tree rather than
+  the launch directory.
+- Added the explicit, idempotent `setup-development-runtime` target to stage the private runtime
+  on Windows or create the worker virtual environment on Unix only when neither exists. Ordinary
+  builds stage local assets and never download dependencies. Production package layouts retain
+  precedence and no current-working-directory discovery was restored.
+- Extended runtime state and Diagnostics with discovery method, missing components and the exact
+  `cmake --build <build-directory> --target setup-development-runtime` recovery command. Added
+  resolver and Diagnostics tests for private-runtime reuse, `worker/.venv` fallback, missing staged
+  assets and build trees without a marker, packaged-runtime precedence and unrelated working
+  directories. Updated `AGENTS.md` development setup instructions and bumped the patch version to
+  0.2.2.
+- Verification on Windows 10 x64 with MSVC 2022 and Qt 6.8.3: CMake configure, Debug build and
+  `ctest --test-dir solution -C Debug --output-on-failure` passed 13/13; clang-format 19.1.5
+  dry-run checks and clang-tidy naming checks passed on changed native files. A real offline probe
+  run from an unrelated working directory using the staged development fixture and existing
+  `%LOCALAPPDATA%\PlaytestDeck\PlaytestDeck\models\small-536b0662742c02347bc0e980a01041f333bce120`
+  cache returned `{"ok": true, "text": "The quick brown fox jumps over the lazy dog.",
+  "language": "en", "device": "cpu", "computeType": "int8"}` with exit code 0. Existing model
+  caches, configurations, recordings and failed-transcription retry behavior were preserved.
