@@ -531,9 +531,8 @@ void CaptureBoundaryTest::captureConfigurationCancelFailureAndMissingSource()
 	service.setSourceResolver(
 		[&](const deck::CaptureBoundaryConfig&)
 		{
-			return resolverFindsSource
-				? std::optional<deck::CaptureSourceOption>(fakeSource())
-				: std::nullopt;
+			return resolverFindsSource ? std::optional<deck::CaptureSourceOption>(fakeSource())
+									   : std::nullopt;
 		}
 	);
 	bool selectedPreselected = true;
@@ -548,11 +547,7 @@ void CaptureBoundaryTest::captureConfigurationCancelFailureAndMissingSource()
 	);
 	bool acceptSelection = false;
 	service.setConfigurationSelectionProvider(
-		[&](const QImage&,
-			bool,
-			const QRect&,
-			bool,
-			std::function<void(bool, QRect, bool)> done)
+		[&](const QImage&, bool, const QRect&, bool, std::function<void(bool, QRect, bool)> done)
 		{
 			done(acceptSelection, QRect(32, 24, 300, 180), false);
 		}
@@ -561,11 +556,7 @@ void CaptureBoundaryTest::captureConfigurationCancelFailureAndMissingSource()
 	bool commitOk = true;
 	QString commitError;
 	service.setBoundaryCommitter(
-		[&](const QString&,
-			const deck::CaptureBoundaryConfig&,
-			quint64,
-			bool,
-			QString* error)
+		[&](const QString&, const deck::CaptureBoundaryConfig&, quint64, bool, QString* error)
 		{
 			++commits;
 			if (!commitOk && error)
@@ -655,11 +646,7 @@ void CaptureBoundaryTest::captureConfigurationStaleCallbacksAndSerialization()
 		}
 	);
 	service.setConfigurationSelectionProvider(
-		[&](const QImage&,
-			bool,
-			const QRect&,
-			bool,
-			std::function<void(bool, QRect, bool)> done)
+		[&](const QImage&, bool, const QRect&, bool, std::function<void(bool, QRect, bool)> done)
 		{
 			done(false, QRect(), false);
 		}
@@ -697,9 +684,9 @@ void CaptureBoundaryTest::captureConfigurationStaleCallbacksAndSerialization()
 		}
 	);
 	QSignalSpy completedSpy(&service, &deck::CaptureService::captureCompleted);
-	service.handleRequest(requestFor(
-		QStringLiteral("job-before-config"), boundaryFor(QRect(0, 0, 100, 50))
-	));
+	service.handleRequest(
+		requestFor(QStringLiteral("job-before-config"), boundaryFor(QRect(0, 0, 100, 50)))
+	);
 	QCOMPARE(backend.startCount(), 2);
 	service.configureBoundary(second);
 	QCOMPARE(backend.startCount(), 2);
@@ -739,7 +726,11 @@ void CaptureBoundaryTest::captureFirstShotUsesBoundaryCommitter()
 	bool seenConfiguration = true;
 	bool commitOk = false;
 	service.setBoundaryCommitter(
-		[&](const QString&, const deck::CaptureBoundaryConfig&, quint64 generation, bool configuration, QString* error)
+		[&](const QString&,
+			const deck::CaptureBoundaryConfig&,
+			quint64 generation,
+			bool configuration,
+			QString* error)
 		{
 			seenGeneration = generation;
 			seenConfiguration = configuration;

@@ -45,8 +45,7 @@ namespace
 {
 	struct ProjectDialogGuard
 	{
-		explicit ProjectDialogGuard(deck::SessionController* controller)
-			: m_controller(controller)
+		explicit ProjectDialogGuard(deck::SessionController* controller) : m_controller(controller)
 		{
 			m_controller->setProjectDialogOpen(true);
 		}
@@ -364,12 +363,7 @@ MainWindow::MainWindow(
 			execute(command);
 		}
 	);
-	connect(
-		m_retryAreaButton,
-		&QPushButton::clicked,
-		this,
-		&MainWindow::onRetryCaptureArea
-	);
+	connect(m_retryAreaButton, &QPushButton::clicked, this, &MainWindow::onRetryCaptureArea);
 	connect(
 		m_noticeDetailsButton,
 		&QPushButton::clicked,
@@ -493,6 +487,10 @@ MainWindow::MainWindow(
 	timer->setInterval(500);
 	connect(timer, &QTimer::timeout, this, &MainWindow::updateState);
 	timer->start();
+	setTabOrder(m_projectCombo, m_editProjectButton);
+	setTabOrder(m_editProjectButton, m_manageProjectsButton);
+	setTabOrder(m_manageProjectsButton, m_captureAreaButton);
+	setTabOrder(m_captureAreaButton, m_clearAreaButton);
 	reloadProjects();
 }
 
@@ -853,6 +851,13 @@ void MainWindow::openProjectEditor(const QString& projectId)
 		setNotice(QStringLiteral("Select a project first."), true);
 		return;
 	}
+	const deck::ProjectConflict conflict =
+		m_controller->projectConflict(projectId, deck::ProjectAction::EditMetadata);
+	if (conflict.m_blocked)
+	{
+		setNotice(conflict.m_reason, true);
+		return;
+	}
 	{
 		ProjectDialogGuard guard(m_controller);
 		runProjectEditor(m_projects, m_controller, projectId, this);
@@ -1169,7 +1174,11 @@ void MainWindow::refresh()
 	m_projectCombo->setEnabled(!active && m_projectCombo->count() > 0);
 	if (m_editProjectButton)
 	{
-		m_editProjectButton->setEnabled(!activeProjectId().isEmpty());
+		const QString projectId = activeProjectId();
+		m_editProjectButton->setEnabled(
+			!projectId.isEmpty() &&
+			!m_controller->projectConflict(projectId, deck::ProjectAction::EditMetadata).m_blocked
+		);
 	}
 
 	QString recordingKind;
@@ -1303,9 +1312,11 @@ void MainWindow::onCaptureAreaClicked()
 {
 	if (!m_captureAvailable)
 	{
-		setNotice(QStringLiteral("Capture is not available in this build. Project editing and "
-								 "clearing the saved area remain available."),
-				  true);
+		setNotice(
+			QStringLiteral("Capture is not available in this build. Project editing and "
+						   "clearing the saved area remain available."),
+			true
+		);
 		return;
 	}
 	const QString projectId = activeProjectId();
@@ -1338,8 +1349,7 @@ void MainWindow::onClearCaptureArea()
 		);
 		return;
 	}
-	setNotice(QStringLiteral("Capture area cleared. The next screenshot will ask for a new area."
-	));
+	setNotice(QStringLiteral("Capture area cleared. The next screenshot will ask for a new area."));
 	updateCaptureAreaSummary();
 }
 
@@ -1370,9 +1380,11 @@ void MainWindow::onRetryCaptureArea()
 	}
 	m_retryAreaProject.clear();
 	m_retryAreaButton->setVisible(false);
-	setNotice(clear ? QStringLiteral("Capture area cleared. The next screenshot will ask for a "
-									 "new area.")
-					: QStringLiteral("Capture area updated."));
+	setNotice(
+		clear ? QStringLiteral("Capture area cleared. The next screenshot will ask for a "
+							   "new area.")
+			  : QStringLiteral("Capture area updated.")
+	);
 	updateCaptureAreaSummary();
 }
 
@@ -1383,8 +1395,7 @@ void MainWindow::updateCaptureAreaSummary()
 		return;
 	}
 	const QString projectId = activeProjectId();
-	const bool hasProject =
-		!projectId.isEmpty() && m_projects->project(projectId).has_value();
+	const bool hasProject = !projectId.isEmpty() && m_projects->project(projectId).has_value();
 	const auto boundary = hasProject ? m_projects->boundary(projectId) : std::nullopt;
 	const bool valid = boundary.has_value() && boundary->isValid();
 	m_captureAreaButton->setEnabled(
@@ -1408,15 +1419,14 @@ void MainWindow::updateCaptureAreaSummary()
 	{
 		m_captureAreaButton->setToolTip(QString());
 	}
-	m_clearAreaButton->setEnabled(
-		hasProject && valid && !m_captureAreaConfigurationActive
-	);
+	m_clearAreaButton->setEnabled(hasProject && valid && !m_captureAreaConfigurationActive);
 	QString fullText;
 	QString details;
 	if (m_captureAreaConfigurationActive)
 	{
 		fullText = QStringLiteral("Selecting capture area…");
-		details = QStringLiteral("Confirm or cancel the preview before it replaces the saved area.");
+		details =
+			QStringLiteral("Confirm or cancel the preview before it replaces the saved area.");
 	}
 	else if (!valid)
 	{
@@ -1430,14 +1440,16 @@ void MainWindow::updateCaptureAreaSummary()
 	{
 		const int width = boundary->m_rectangle.width();
 		const int height = boundary->m_rectangle.height();
-		const QString source = boundary->m_sourceHint.isEmpty() ? QStringLiteral("Source")
-																: boundary->m_sourceHint;
+		const QString source =
+			boundary->m_sourceHint.isEmpty() ? QStringLiteral("Source") : boundary->m_sourceHint;
 		fullText = QStringLiteral("%1 · %2 × %3 px · %4")
 					   .arg(source)
 					   .arg(width)
 					   .arg(height)
-					   .arg(boundary->m_fullWindow ? QStringLiteral("Full window")
-												   : QStringLiteral("Rectangle"));
+					   .arg(
+						   boundary->m_fullWindow ? QStringLiteral("Full window")
+												  : QStringLiteral("Rectangle")
+					   );
 		details = QStringLiteral("%1 · %2\nSource-pixel bounds: %3, %4 · %5 × %6 px · %7 × %8 "
 								 "px source · scale %9")
 					  .arg(boundary->m_sourceKind, boundary->m_sourceHint)

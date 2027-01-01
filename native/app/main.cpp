@@ -396,8 +396,7 @@ int main(int argc, char** argv)
 			deck::CaptureConfigurationRequest request;
 			request.m_project = projectId;
 			request.m_generation = controller.projectBoundaryGeneration(projectId);
-			if (const auto boundary = projects.boundary(projectId);
-				boundary && boundary->isValid())
+			if (const auto boundary = projects.boundary(projectId); boundary && boundary->isValid())
 			{
 				request.m_boundary = *boundary;
 				request.m_hasBoundary = true;
@@ -532,13 +531,7 @@ int main(int argc, char** argv)
 		&captureService,
 		&deck::CaptureService::boundaryConfigurationFinished,
 		&window,
-		[&captureAreaDialog](
-			const QString&,
-			const QString&,
-			bool,
-			const deck::CaptureBoundaryConfig&,
-			const QString&
-		)
+		[&captureAreaDialog](const QString&, const QString&, bool, const deck::CaptureBoundaryConfig&, const QString&)
 		{
 			if (captureAreaDialog)
 			{

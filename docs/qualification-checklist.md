@@ -218,3 +218,47 @@ opened.
 | Flatpak CLI IPC                        | same Flatpak bundle                                                                             | Launch `io.github.MrHands.PlaytestDeck --tray` with `QT_QPA_PLATFORM=offscreen` in disposable dirs; run `flatpak run --command=playtest-deck-cli ... status`; stop the app                                                                                                                                     | The app stayed alive and the Flatpak command wrapper returned an accepted `status` response (`projects: []`, `pending: 0`, no active session) over private IPC.                                                                                                                                                                                                                                                                                                                                                                                          | Real tray process, session startup and desktop integration remain unobserved (KI-3/KI-4).                                              |
 | Live Linux startup and sign-in         | not observed                                                                                    | —                                                                                                                                                                                                                                                                                                              | No disposable graphical session or clean Linux account was available. Diagnostics startup enable/disable, one-mechanism-at-sign-in and the no-project/worker/recording/microphone observation were not performed.                                                                                                                                                                                                                                                                                                                                        | Required before closing KI-4; see `plans/linux-release-checks-plan.md`.                                                                |
 | Wayland capture and Fedora KDE         | not observed                                                                                    | —                                                                                                                                                                                                                                                                                                              | Production Wayland capture remains disabled under G2 and no fallback was exercised. No Fedora KDE desktop was available; KI-6 and KI-11 remain unchanged, and Linux final acceptance (KI-5) cannot be claimed without a supported production capture mode.                                                                                                                                                                                                                                                                                               | Required on a disposable Wayland desktop and a Fedora KDE host before changing KI-5/KI-6/KI-11.                                        |
+
+## Project and capture-area controls (2027-01-01)
+
+Synthetic and source-inspection evidence only. No interactive desktop session was observed for this
+change; the manual rows below are unqualified until tested on a real desktop.
+
+- **Original-denial fixture:** `SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart`
+  creates a completed `ssrd/2026-12-27-001` session with a leftover pending Git job `job-0001`, a
+  newer empty completed session `ssrd/2026-12-28-001`, and another project with its own pending job,
+  then reloads the temporary store. Both observation counters are zero. Before this change the
+  project-dependency scan vetoed every save; after the change rename, boundary replace and clear
+  succeed, the old session file bytes remain unchanged, the orphaned Git record is shown as
+  `orphaned` in `projectActivity()`, and deletion stays blocked and names the Git job/session.
+- **Guards:** edit metadata and boundary settings use `SessionController::projectConflict` with
+  separate actions; a live session snapshots prompt and Git folder, so edits apply to the next
+  session. Boundary writes carry a generation and commit transactionally through
+  `ProjectStore::updateBoundary`/`clearBoundary`; stale generations are rejected. Capture commands
+  are rejected with a 409 message while a capture-area selection is active, while toggling a note
+  stop remains accepted. Project deletion still rejects active sessions, drafts, recovery, the open
+  image editor and any pending job record, including an orphaned one.
+- **Synthetic coverage:** `session-core` covers the orphaned-record fixture, live Git callback,
+  transcription/draft protection, stale-generation rejection and capture-command blocking;
+  `capture-boundary` covers configuration preselect, preview/commit, cancel, commit failure,
+  missing source, timeout, stale callbacks, serialization and first-shot boundary commits;
+  `project-ui` covers direct edit, manager preselection with duplicate labels, no-op saves, the area
+  summary/tooltip, clear, disabled capture capability and Retry after a failed boundary write.
+  `ctest --preset dev --output-on-failure` passed 13/13 on 2027-01-01.
+
+- [ ] On Windows at 1366 × 768 with 150% scaling, select a Firefox game window with **Set capture
+      area…** before starting, start a note, take one shot, use **Change capture area…**, take
+      another shot and stop. Confirm both images belong to one transcript and keep their respective
+      crops.
+- [ ] Outside a session, use **Edit project…** once and **Manage projects…** once; confirm the
+      editor opens for the selected project, the manager highlights it, Cancel changes nothing and
+      Save updates the displayed label without changing IDs or the saved capture area.
+- [ ] During transcription, edit the project and clear the area. Confirm **Notes processing** stays
+      accurate, the next screenshot asks for an area, and a fresh session uses the new prompt and
+      Git folder.
+- [ ] Cancel the capture-area preview with Escape, Cancel and a lost/rejected source; confirm the
+      previous area remains, no screenshot/report entry is written and sharing stops. Confirm
+      capture commands from MiraBox/CLI show clear feedback during selection and that Stop
+      recording still works.
+- [ ] Repeat area setup and one capture through a physical MiraBox. Confirm the saved summary
+      remains visible while camera sharing is off.

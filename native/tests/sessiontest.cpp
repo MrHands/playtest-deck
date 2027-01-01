@@ -221,12 +221,9 @@ void SessionTest::startEndRejectionsAndSessionNumbering()
 	QCOMPARE(
 		started.m_payload.value(QStringLiteral("status")).toString(), QStringLiteral("active")
 	);
-	QVERIFY(
-		QFileInfo::exists(fixture.m_store.directoryFor(
-			QStringLiteral("demo"),
-			QStringLiteral("2026-12-28-001") + QStringLiteral("/session.json")
-		))
-	);
+	QVERIFY(QFileInfo::exists(fixture.m_store.directoryFor(
+		QStringLiteral("demo"), QStringLiteral("2026-12-28-001") + QStringLiteral("/session.json")
+	)));
 	const auto* session = fixture.m_controller->activeSession();
 	QVERIFY(session);
 	QCOMPARE(session->m_schema, 3);
@@ -297,8 +294,7 @@ void SessionTest::reverseCaptureCompletionsPreserveOwnershipAndOrder()
 	QVERIFY(one.m_screenshots[0].m_id != two.m_screenshots[0].m_id);
 	QCOMPARE(one.m_screenshots[0].m_width, 5);
 	QCOMPARE(two.m_screenshots[0].m_width, 8);
-	const QImage firstSaved(
-		fixture.m_store.absoluteMediaPath(*session, one.m_screenshots[0].m_path)
+	const QImage firstSaved(fixture.m_store.absoluteMediaPath(*session, one.m_screenshots[0].m_path)
 	);
 	const QImage secondSaved(
 		fixture.m_store.absoluteMediaPath(*session, two.m_screenshots[0].m_path)
@@ -348,11 +344,9 @@ void SessionTest::lateCaptureAfterNewSessionStaysWithOriginalOwner()
 	QCOMPARE(newSession->m_status, deck::SessionStatus::Active);
 	QCOMPARE(newSession->m_observations.size(), 1);
 	QCOMPARE(newSession->m_observations[0].m_screenshots[0].m_status, QStringLiteral("saved"));
-	QVERIFY(
-		QFileInfo::exists(fixture.m_store.absoluteMediaPath(
-			*oldSession, oldSession->m_observations[0].m_screenshots[0].m_path
-		))
-	);
+	QVERIFY(QFileInfo::exists(fixture.m_store.absoluteMediaPath(
+		*oldSession, oldSession->m_observations[0].m_screenshots[0].m_path
+	)));
 }
 
 void SessionTest::successiveSessionsSettleOwnMediaJobs()
@@ -2044,7 +2038,8 @@ void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
 	QString error;
 	QVERIFY2(projectsStore.load(configPath, &error), qPrintable(error));
 	const QDir sessions(projectsStore.outputDirectory());
-	const auto writeSession = [&](const QString& project, const QString& id, const QJsonObject& object)
+	const auto writeSession =
+		[&](const QString& project, const QString& id, const QJsonObject& object)
 	{
 		const QDir directory(sessions.filePath(project + QLatin1Char('/') + id));
 		QVERIFY(QDir().mkpath(directory.path()));
@@ -2053,16 +2048,18 @@ void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
 		file.write(QJsonDocument(object).toJson(QJsonDocument::Indented));
 		file.close();
 	};
-	const auto sessionObject = [](const QString& project, const QString& id, const QString& started,
-								  const QJsonArray& jobs)
+	const auto sessionObject =
+		[](const QString& project, const QString& id, const QString& started, const QJsonArray& jobs
+		)
 	{
 		QJsonObject object;
 		object.insert(QStringLiteral("schema"), 3);
 		object.insert(QStringLiteral("project"), project);
 		object.insert(QStringLiteral("id"), id);
-		object.insert(QStringLiteral("label"), project == QStringLiteral("ssrd")
-				? QStringLiteral("SSRD")
-				: QStringLiteral("Other"));
+		object.insert(
+			QStringLiteral("label"),
+			project == QStringLiteral("ssrd") ? QStringLiteral("SSRD") : QStringLiteral("Other")
+		);
 		object.insert(QStringLiteral("startedAt"), started);
 		object.insert(QStringLiteral("endedAt"), started);
 		object.insert(QStringLiteral("completedAt"), started);
@@ -2143,15 +2140,12 @@ void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
 		status.value(QStringLiteral("latest")).toObject().value(QStringLiteral("pending")).toInt(),
 		0
 	);
-	QVERIFY(!controller.projectConflict(
-		QStringLiteral("ssrd"), deck::ProjectAction::EditMetadata
-	).m_blocked);
-	QVERIFY(!controller.projectConflict(
-		QStringLiteral("ssrd"), deck::ProjectAction::SetBoundary
-	).m_blocked);
-	QVERIFY(!controller.projectConflict(
-		QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary
-	).m_blocked);
+	QVERIFY(!controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::EditMetadata)
+				 .m_blocked);
+	QVERIFY(!controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::SetBoundary)
+				 .m_blocked);
+	QVERIFY(!controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary)
+				 .m_blocked);
 	const deck::ProjectConflict removeConflict =
 		controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::RemoveProject);
 	QVERIFY(removeConflict.m_blocked);
@@ -2164,9 +2158,8 @@ void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
 	QVERIFY(otherConflict.m_blocked);
 	QVERIFY(otherConflict.m_orphaned);
 	QCOMPARE(otherConflict.m_jobKind, QStringLiteral("git"));
-	QVERIFY(!controller.projectConflict(
-		QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary
-	).m_blocked);
+	QVERIFY(!controller.projectConflict(QStringLiteral("ssrd"), deck::ProjectAction::ClearBoundary)
+				 .m_blocked);
 
 	deck::ProjectConfig renamed = *projectsStore.project(QStringLiteral("ssrd"));
 	renamed.m_label = QStringLiteral("SSRD renamed");
@@ -2183,12 +2176,9 @@ void SessionTest::projectConflictAllowsSettingsAfterOrphanedRestart()
 	);
 	QVERIFY(projectsStore.boundary(QStringLiteral("ssrd")).has_value());
 	QCOMPARE(
-		projectsStore.boundary(QStringLiteral("ssrd"))->m_sourceHint,
-		QStringLiteral("Replacement")
+		projectsStore.boundary(QStringLiteral("ssrd"))->m_sourceHint, QStringLiteral("Replacement")
 	);
-	QVERIFY2(
-		controller.clearProjectBoundary(QStringLiteral("ssrd"), &error), qPrintable(error)
-	);
+	QVERIFY2(controller.clearProjectBoundary(QStringLiteral("ssrd"), &error), qPrintable(error));
 	QVERIFY(!projectsStore.boundary(QStringLiteral("ssrd")).has_value());
 	const auto removed = controller.removeProject(QStringLiteral("ssrd"));
 	QCOMPARE(removed.m_statusCode, 409);
@@ -2242,21 +2232,20 @@ void SessionTest::projectConflictKeepsLiveGitAndRecoveryProtected()
 		fixture.m_projectsStore.project(QStringLiteral("repo"))->m_repo,
 		QStringLiteral("another-repo")
 	);
-	QVERIFY(!fixture.m_controller->projectConflict(
-		QStringLiteral("demo"), deck::ProjectAction::EditMetadata
-	).m_blocked);
-	QVERIFY(!fixture.m_controller->projectConflict(
-		QStringLiteral("demo"), deck::ProjectAction::RemoveProject
-	).m_blocked);
+	QVERIFY(!fixture.m_controller
+				 ->projectConflict(QStringLiteral("demo"), deck::ProjectAction::EditMetadata)
+				 .m_blocked);
+	QVERIFY(!fixture.m_controller
+				 ->projectConflict(QStringLiteral("demo"), deck::ProjectAction::RemoveProject)
+				 .m_blocked);
 
 	QVERIFY(fixture.m_controller->execute(fixture.end(QStringLiteral("repo"))).m_accepted);
 	const auto* completed = fixture.m_store.session(QStringLiteral("repo/2026-12-28-001"));
 	QVERIFY(completed);
 	QCOMPARE(completed->m_status, deck::SessionStatus::Complete);
-	const deck::ProjectConflict conflict =
-		fixture.m_controller->projectConflict(
-			QStringLiteral("repo"), deck::ProjectAction::RemoveProject
-		);
+	const deck::ProjectConflict conflict = fixture.m_controller->projectConflict(
+		QStringLiteral("repo"), deck::ProjectAction::RemoveProject
+	);
 	QVERIFY(conflict.m_blocked);
 	QCOMPARE(conflict.m_jobKind, QStringLiteral("git"));
 	QVERIFY(!conflict.m_orphaned);
@@ -2290,10 +2279,9 @@ void SessionTest::projectConflictKeepsTranscriptionAndDraftProtected()
 	fixture.m_controller->completeRecording(fixture.m_activeRecordingJob, true, {});
 	QVERIFY(!fixture.m_transcriptions.isEmpty());
 	QVERIFY(fixture.m_controller->execute(fixture.end()).m_accepted);
-	const deck::ProjectConflict transcriptionConflict =
-		fixture.m_controller->projectConflict(
-			QStringLiteral("demo"), deck::ProjectAction::RemoveProject
-		);
+	const deck::ProjectConflict transcriptionConflict = fixture.m_controller->projectConflict(
+		QStringLiteral("demo"), deck::ProjectAction::RemoveProject
+	);
 	QVERIFY(transcriptionConflict.m_blocked);
 	QCOMPARE(transcriptionConflict.m_jobKind, QStringLiteral("transcription"));
 	QVERIFY(!transcriptionConflict.m_orphaned);
@@ -2301,17 +2289,14 @@ void SessionTest::projectConflictKeepsTranscriptionAndDraftProtected()
 
 	Fixture draftFixture;
 	QVERIFY(draftFixture.m_controller->execute(draftFixture.start()).m_accepted);
-	QVERIFY(
-		draftFixture.m_controller->execute(
-			draftFixture.command(deck::CommandType::ReportBug, QStringLiteral("demo"))
-		)
-			.m_accepted
-	);
+	QVERIFY(draftFixture.m_controller
+				->execute(draftFixture.command(deck::CommandType::ReportBug, QStringLiteral("demo"))
+				)
+				.m_accepted);
 	QVERIFY(draftFixture.m_controller->execute(draftFixture.end()).m_accepted);
-	const deck::ProjectConflict draftConflict =
-		draftFixture.m_controller->projectConflict(
-			QStringLiteral("demo"), deck::ProjectAction::RemoveProject
-		);
+	const deck::ProjectConflict draftConflict = draftFixture.m_controller->projectConflict(
+		QStringLiteral("demo"), deck::ProjectAction::RemoveProject
+	);
 	QVERIFY(draftConflict.m_blocked);
 	QCOMPARE(draftConflict.m_jobKind, QStringLiteral("draft"));
 	QVERIFY(draftConflict.m_reason.contains(QStringLiteral("bug draft")));
@@ -2349,7 +2334,8 @@ void SessionTest::captureAreaSelectionBlocksCaptureCommands()
 	boundary.m_scale = 1.0;
 	boundary.m_rectangle = QRect(0, 0, 640, 360);
 	boundary.m_fullWindow = true;
-	const quint64 generation = fixture.m_controller->projectBoundaryGeneration(QStringLiteral("demo"));
+	const quint64 generation =
+		fixture.m_controller->projectBoundaryGeneration(QStringLiteral("demo"));
 	QVERIFY2(
 		fixture.m_controller->setProjectBoundary(
 			QStringLiteral("demo"), boundary, std::nullopt, &error

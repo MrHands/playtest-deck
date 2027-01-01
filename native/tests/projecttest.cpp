@@ -165,9 +165,7 @@ void ProjectTest::editorCreatesValidatesAndClearsBoundary()
 	QCOMPARE(changedSpy.count(), 0);
 	QVERIFY(fixture.m_projects.boundary(QStringLiteral("caf-game-2")).has_value());
 	QString clearError;
-	QVERIFY(fixture.m_controller->clearProjectBoundary(
-		QStringLiteral("caf-game-2"), &clearError
-	));
+	QVERIFY(fixture.m_controller->clearProjectBoundary(QStringLiteral("caf-game-2"), &clearError));
 	QVERIFY(!fixture.m_projects.boundary(QStringLiteral("caf-game-2")).has_value());
 }
 
@@ -186,8 +184,10 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	auto* clearArea = window.findChild<QPushButton*>(QStringLiteral("clearCaptureArea"));
 	auto* start = window.findChild<QPushButton*>(QStringLiteral("startSession"));
 	auto* review = window.findChild<QPushButton*>(QStringLiteral("reviewSessions"));
-	QVERIFY(combo && emptyState && createFirst && importConfig && manage && edit && area &&
-			clearArea && start && review);
+	QVERIFY(
+		combo && emptyState && createFirst && importConfig && manage && edit && area && clearArea &&
+		start && review
+	);
 	QCOMPARE(combo->count(), 0);
 	QVERIFY(!emptyState->isHidden());
 	QVERIFY(!start->isEnabled());
@@ -243,9 +243,8 @@ void ProjectTest::mainWindowCaptureAreaControls()
 
 	deck::CaptureBoundaryConfig boundary;
 	boundary.m_sourceKind = QStringLiteral("window");
-	boundary.m_sourceHint = QStringLiteral(
-		"A very long Firefox window title that should be truncated in the summary"
-	);
+	boundary.m_sourceHint =
+		QStringLiteral("A very long Firefox window title that should be truncated in the summary");
 	boundary.m_pixelWidth = 1920;
 	boundary.m_pixelHeight = 1080;
 	boundary.m_scale = 1.5;
@@ -253,7 +252,9 @@ void ProjectTest::mainWindowCaptureAreaControls()
 	boundary.m_fullWindow = true;
 	QString error;
 	QVERIFY2(
-		fixture.m_controller->setProjectBoundary(QStringLiteral("demo"), boundary, std::nullopt, &error),
+		fixture.m_controller->setProjectBoundary(
+			QStringLiteral("demo"), boundary, std::nullopt, &error
+		),
 		qPrintable(error)
 	);
 	QCOMPARE(area->text(), QStringLiteral("Change capture area…"));
@@ -313,8 +314,7 @@ void ProjectTest::mainWindowCaptureAreaControls()
 	retry->click();
 	QVERIFY(!retry->isHidden());
 	QCOMPARE(
-		fixture.m_projects.boundary(QStringLiteral("demo"))->m_sourceHint,
-		boundary.m_sourceHint
+		fixture.m_projects.boundary(QStringLiteral("demo"))->m_sourceHint, boundary.m_sourceHint
 	);
 	fixture.m_projects.setAtomicWriter({});
 	retry->click();
@@ -337,7 +337,9 @@ void ProjectTest::directEditAndManagePreselectProject()
 	second.m_label = QStringLiteral("SSRD");
 	QVERIFY(fixture.m_controller->createProject(second).m_accepted);
 
-	ProjectManagerDialog manager(&fixture.m_projects, fixture.m_controller.get(), QStringLiteral("ssrd-two"));
+	ProjectManagerDialog manager(
+		&fixture.m_projects, fixture.m_controller.get(), QStringLiteral("ssrd-two")
+	);
 	auto* list = manager.findChild<QListWidget*>(QStringLiteral("projectList"));
 	QVERIFY(list);
 	QVERIFY(list->currentItem());
@@ -360,9 +362,7 @@ void ProjectTest::directEditAndManagePreselectProject()
 	QCOMPARE(cancelLabel->text(), QStringLiteral("SSRD"));
 	cancelLabel->setText(QStringLiteral("Should not save"));
 	cancelDialog.reject();
-	QCOMPARE(
-		fixture.m_projects.project(QStringLiteral("ssrd"))->m_label, QStringLiteral("SSRD")
-	);
+	QCOMPARE(fixture.m_projects.project(QStringLiteral("ssrd"))->m_label, QStringLiteral("SSRD"));
 
 	MainWindow window(&fixture.m_projects, fixture.m_controller.get());
 	auto* combo = window.findChild<QComboBox*>(QStringLiteral("projectSelector"));
@@ -376,8 +376,7 @@ void ProjectTest::directEditAndManagePreselectProject()
 		0,
 		[&editedId]()
 		{
-			auto* dialog =
-				qobject_cast<ProjectEditorDialog*>(QApplication::activeModalWidget());
+			auto* dialog = qobject_cast<ProjectEditorDialog*>(QApplication::activeModalWidget());
 			if (!dialog)
 			{
 				return;

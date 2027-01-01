@@ -367,9 +367,7 @@ bool ProjectEditorDialog::commit(QString* error)
 				return false;
 			}
 		}
-		settings.setValue(
-			QStringLiteral("editEveryScreenshot/") + m_originalId, editPreference
-		);
+		settings.setValue(QStringLiteral("editEveryScreenshot/") + m_originalId, editPreference);
 		m_error->clear();
 		accept();
 		return true;

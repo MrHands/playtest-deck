@@ -89,9 +89,7 @@ namespace deck
 			quint64 generation,
 			const QString& error
 		);
-		void boundaryConfigurationStarted(
-			const QString& project, const QString& configurationId
-		);
+		void boundaryConfigurationStarted(const QString& project, const QString& configurationId);
 		void boundaryConfigurationFinished(
 			const QString& project,
 			const QString& configurationId,

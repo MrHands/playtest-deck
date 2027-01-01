@@ -39,9 +39,7 @@ namespace deck
 		m_selectionProvider = std::move(provider);
 	}
 
-	void CaptureService::setConfigurationSelectionProvider(
-		ConfigurationSelectionProvider provider
-	)
+	void CaptureService::setConfigurationSelectionProvider(ConfigurationSelectionProvider provider)
 	{
 		m_configurationSelectionProvider = std::move(provider);
 	}
@@ -93,8 +91,7 @@ namespace deck
 
 	void CaptureService::cancel(const QString& jobId)
 	{
-		if (m_active && m_configuration &&
-			m_configurationRequest.m_configurationId == jobId)
+		if (m_active && m_configuration && m_configurationRequest.m_configurationId == jobId)
 		{
 			cancelConfiguration();
 			return;
@@ -115,8 +112,7 @@ namespace deck
 		}
 		for (int index = 0; index < m_queue.size(); ++index)
 		{
-			if (!m_queue.at(index).m_configuration &&
-				m_queue.at(index).m_request.m_jobId == jobId)
+			if (!m_queue.at(index).m_configuration && m_queue.at(index).m_request.m_jobId == jobId)
 			{
 				m_queue.removeAt(index);
 				emit captureCancelled(jobId);
@@ -129,11 +125,7 @@ namespace deck
 					m_queue.at(index).m_configurationRequest;
 				m_queue.removeAt(index);
 				emit boundaryConfigurationFinished(
-					configuration.m_project,
-					configuration.m_configurationId,
-					false,
-					{},
-					QString()
+					configuration.m_project, configuration.m_configurationId, false, {}, QString()
 				);
 				return;
 			}
@@ -155,11 +147,7 @@ namespace deck
 			releaseBackend();
 			clearActive();
 			emit boundaryConfigurationFinished(
-				configuration.m_project,
-				configuration.m_configurationId,
-				false,
-				{},
-				QString()
+				configuration.m_project, configuration.m_configurationId, false, {}, QString()
 			);
 		}
 		for (int index = m_queue.size() - 1; index >= 0; --index)
@@ -172,11 +160,7 @@ namespace deck
 				m_queue.at(index).m_configurationRequest;
 			m_queue.removeAt(index);
 			emit boundaryConfigurationFinished(
-				configuration.m_project,
-				configuration.m_configurationId,
-				false,
-				{},
-				QString()
+				configuration.m_project, configuration.m_configurationId, false, {}, QString()
 			);
 		}
 		if (cancelledActive)
@@ -371,17 +355,14 @@ namespace deck
 		if (options.isEmpty())
 		{
 			finishConfiguration(
-				false,
-				{},
-				QStringLiteral("No qualified capture source is available for this host.")
+				false, {}, QStringLiteral("No qualified capture source is available for this host.")
 			);
 			return;
 		}
 		const quint64 generation = m_generation;
 		auto done = [this, generation](std::optional<CaptureSourceOption> source)
 		{
-			if (generation != m_generation || !m_active || !m_configuration ||
-				!m_waitingForSource)
+			if (generation != m_generation || !m_active || !m_configuration || !m_waitingForSource)
 			{
 				return;
 			}
@@ -460,9 +441,7 @@ namespace deck
 		{
 			if (!m_configurationSelectionProvider && !m_selectionProvider)
 			{
-				finishConfiguration(
-					false, {}, QStringLiteral("No capture selector is available.")
-				);
+				finishConfiguration(false, {}, QStringLiteral("No capture selector is available."));
 				return;
 			}
 			const QImage frozen = image;
@@ -474,8 +453,7 @@ namespace deck
 			if (m_savedConfigurationBoundary)
 			{
 				const CaptureBoundary& saved = *m_savedConfigurationBoundary;
-				const bool same =
-					saved.sourceKind() == captureSourceKindName(source.m_kind) &&
+				const bool same = saved.sourceKind() == captureSourceKindName(source.m_kind) &&
 					saved.sourceHint() == source.m_hint;
 				if (same)
 				{
@@ -488,8 +466,8 @@ namespace deck
 				}
 			}
 			m_waitingForSelection = true;
-			auto done = [this, generation, frozen, source](
-							bool accepted, QRect pixels, bool fullWindow)
+			auto done =
+				[this, generation, frozen, source](bool accepted, QRect pixels, bool fullWindow)
 			{
 				if (generation != m_generation || !m_active || !m_waitingForSelection)
 				{
@@ -632,9 +610,8 @@ namespace deck
 								m_current.m_project,
 								boundary->toConfig(),
 								m_current.m_boundaryGeneration,
-								saveError.isEmpty()
-									? QStringLiteral("Could not save capture area.")
-									: saveError
+								saveError.isEmpty() ? QStringLiteral("Could not save capture area.")
+													: saveError
 							);
 						}
 					}
@@ -757,11 +734,7 @@ namespace deck
 		if (wasActive)
 		{
 			emit boundaryConfigurationFinished(
-				configuration.m_project,
-				configuration.m_configurationId,
-				accepted,
-				boundary,
-				error
+				configuration.m_project, configuration.m_configurationId, accepted, boundary, error
 			);
 		}
 		startNext();

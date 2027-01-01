@@ -8,9 +8,7 @@
 
 namespace
 {
-	bool sameSource(
-		const deck::CaptureSourceOption& first, const deck::CaptureSourceOption& second
-	)
+	bool sameSource(const deck::CaptureSourceOption& first, const deck::CaptureSourceOption& second)
 	{
 		if (first.m_kind != second.m_kind)
 		{

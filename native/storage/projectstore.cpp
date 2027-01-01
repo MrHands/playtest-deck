@@ -117,13 +117,13 @@ namespace deck
 
 	bool ProjectStore::validId(const QString& value)
 	{
-		static const QRegularExpression pattern(QStringLiteral("^[a-z0-9][a-z0-9-]{0,62}$"));
-		return pattern.match(value).hasMatch();
+		static const QRegularExpression s_pattern(QStringLiteral("^[a-z0-9][a-z0-9-]{0,62}$"));
+		return s_pattern.match(value).hasMatch();
 	}
 
 	bool ProjectStore::isReservedId(const QString& value)
 	{
-		static const QSet<QString> reserved{
+		static const QSet<QString> s_reserved{
 			QStringLiteral("con"),	QStringLiteral("prn"),	QStringLiteral("aux"),
 			QStringLiteral("nul"),	QStringLiteral("com1"), QStringLiteral("com2"),
 			QStringLiteral("com3"), QStringLiteral("com4"), QStringLiteral("com5"),
@@ -133,7 +133,7 @@ namespace deck
 			QStringLiteral("lpt6"), QStringLiteral("lpt7"), QStringLiteral("lpt8"),
 			QStringLiteral("lpt9")
 		};
-		return reserved.contains(value.toLower());
+		return s_reserved.contains(value.toLower());
 	}
 
 	QString ProjectStore::suggestId(const QString& label)

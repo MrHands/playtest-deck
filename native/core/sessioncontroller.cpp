@@ -514,7 +514,8 @@ namespace deck
 		return active && active->key() == session.key();
 	}
 
-	QString SessionController::jobActivityState(const SessionState& session, const PendingJob& job) const
+	QString
+	SessionController::jobActivityState(const SessionState& session, const PendingJob& job) const
 	{
 		if (jobIsLive(session, job))
 		{
@@ -562,9 +563,8 @@ namespace deck
 		return jobKindName(job.m_kind);
 	}
 
-	ProjectConflict SessionController::projectConflict(
-		const QString& projectId, ProjectAction action
-	) const
+	ProjectConflict
+	SessionController::projectConflict(const QString& projectId, ProjectAction action) const
 	{
 		ProjectConflict conflict;
 		conflict.m_action = projectActionName(action);
@@ -742,9 +742,8 @@ namespace deck
 			return false;
 		}
 		QString localError;
-		const bool ok = boundary
-			? m_projects->updateBoundary(projectId, *boundary, &localError)
-			: m_projects->clearBoundary(projectId, &localError);
+		const bool ok = boundary ? m_projects->updateBoundary(projectId, *boundary, &localError)
+								 : m_projects->clearBoundary(projectId, &localError);
 		if (!ok)
 		{
 			if (error)
@@ -4094,8 +4093,7 @@ namespace deck
 		{
 			emit errorOccurred(QStringLiteral("Pending writes did not finish before shutdown"));
 			notify(
-				QStringLiteral(
-					"Pending writes did not finish; keep the app open and retry shutdown"
+				QStringLiteral("Pending writes did not finish; keep the app open and retry shutdown"
 				),
 				QStringLiteral("error")
 			);

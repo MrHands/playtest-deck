@@ -20,10 +20,15 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package. On
    Linux, install the `PlaytestDeck-x86_64.flatpak` bundle from the releases page.
 2. **Create your first project.** Give your game a name. If you use Git, select the repository
-   folder to record which revision you tested.
-3. **Start a session.** Open your game and press **Start session**. When prompted, choose the window
-   or display and select the area you want to capture. Playtest Deck remembers the boundary for that
-   project.
+   folder to record which revision you tested. Change the project later with **Edit project…** beside
+   the project selector; **Manage projects…** opens the full library with the current project
+   selected.
+3. **Choose an area and start a session.** Press **Set capture area…** beside **Draw & save**,
+   choose the window or display, then drag a rectangle or use the whole window. The saved target
+   appears beside the deck as, for example, `Firefox · 1920 × 1080 px · Full window`; **Clear area**
+   makes the next screenshot ask again. Press **Start session** after setting the area before your
+   first screenshot, or use **Change capture area…** during a session. A saved area is a setting for
+   this project, not an active sharing connection.
 4. **Capture a moment.** Try **Screenshot** for a quick snapshot or **Draw & save** to circle
    something first. You can start with screenshots and typed bug reports before setting up speech.
 5. **End the session.** Let pending work finish, then choose **View report** to generate and preview
@@ -39,6 +44,12 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 | **Bookmark**    | Take a screenshot marked for follow-up.                                                                                    |
 | **Draw & save** | Draw freehand on a screenshot before saving it.                                                                            |
 | **Report bug**  | Capture the game before the dialog opens. Mark up the image, type or dictate a comment, then save the bug or keep a draft. |
+| **Set capture area…** | Choose the source and source-pixel rectangle for screenshots before a session or between shots. **Clear area** resets the saved choice. |
+
+The saved capture target is shown beside **Set capture area…** (which becomes **Change capture
+area…**). Cancelling the preview keeps the previous target. **Edit project…** opens the displayed
+project's label, vocabulary prompt, Git folder and **Edit every screenshot after capture** setting
+without going through **Manage projects…**.
 
 You can take another screenshot as soon as you stop recording. It gets its own entry even while the
 previous note is still being transcribed.
@@ -53,8 +64,8 @@ have. The Windows package includes everything else you need. Choose **Verify off
 transcription with a short speech sample. After setup, you can work offline.
 
 - **Want to keep playing?** Choose **Record for later transcription** when prompted.
-- **Unusual character names?** Add them to the project’s vocabulary prompt under **Manage
-  projects…**.
+- **Unusual character names?** Add them to the project’s vocabulary prompt under **Edit project…**
+  (or **Manage projects…**).
 - **Missing or damaged model files?** Use **Restore installation…** in Settings or Diagnostics to
   download and verify a replacement.
 

@@ -180,9 +180,8 @@ void ProjectManagerDialog::deleteProject()
 		QMessageBox::warning(
 			this,
 			QStringLiteral("Delete project"),
-			lines.isEmpty()
-				? details
-				: details + QStringLiteral("\n\n") + lines.join(QLatin1Char('\n'))
+			lines.isEmpty() ? details
+							: details + QStringLiteral("\n\n") + lines.join(QLatin1Char('\n'))
 		);
 		return;
 	}
