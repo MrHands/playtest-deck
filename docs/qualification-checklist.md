@@ -240,9 +240,9 @@ change; the manual rows below are unqualified until tested on a real desktop.
   image editor and any pending job record, including an orphaned one.
 - **Synthetic coverage:** `session-core` covers the orphaned-record fixture, live Git callback,
   transcription/draft protection, stale-generation rejection and capture-command blocking;
-  `capture-boundary` covers configuration preselect, preview/commit, cancel, commit failure,
-  missing source, timeout, stale callbacks, serialization and first-shot boundary commits;
-  `project-ui` covers direct edit, manager preselection with duplicate labels, no-op saves, the area
+  `capture-boundary` covers configuration preselect, preview/commit, cancel, commit failure, missing
+  source, timeout, stale callbacks, serialization and first-shot boundary commits; `project-ui`
+  covers direct edit, manager preselection with duplicate labels, no-op saves, the area
   summary/tooltip, clear, disabled capture capability and Retry after a failed boundary write.
   `ctest --preset dev --output-on-failure` passed 13/13 on 2027-01-01.
 
@@ -258,7 +258,7 @@ change; the manual rows below are unqualified until tested on a real desktop.
       Git folder.
 - [ ] Cancel the capture-area preview with Escape, Cancel and a lost/rejected source; confirm the
       previous area remains, no screenshot/report entry is written and sharing stops. Confirm
-      capture commands from MiraBox/CLI show clear feedback during selection and that Stop
-      recording still works.
+      capture commands from MiraBox/CLI show clear feedback during selection and that Stop recording
+      still works.
 - [ ] Repeat area setup and one capture through a physical MiraBox. Confirm the saved summary
       remains visible while camera sharing is off.

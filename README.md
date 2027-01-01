@@ -20,8 +20,8 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package. On
    Linux, install the `PlaytestDeck-<version>-x86_64.flatpak` bundle from the releases page.
 2. **Create your first project.** Give your game a name. If you use Git, select the repository
-   folder to record which revision you tested. Change the project later with **Edit project…** beside
-   the project selector; **Manage projects…** opens the full library with the current project
+   folder to record which revision you tested. Change the project later with **Edit project…**
+   beside the project selector; **Manage projects…** opens the full library with the current project
    selected.
 3. **Choose an area and start a session.** Press **Set capture area…** beside **Draw & save**,
    choose the window or display, then drag a rectangle or use the whole window. The saved target
@@ -36,14 +36,14 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 
 ## Choose what to capture
 
-| Button          | What happens                                                                                                               |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| **Record note** | Start a spoken observation. Press again to stop. You decide when to take screenshots.                                      |
-| **Record win**  | Record something that worked particularly well so you know what to keep.                                                   |
-| **Screenshot**  | Add an image to the current recording, or save it separately when you’re not recording.                                    |
-| **Bookmark**    | Take a screenshot marked for follow-up.                                                                                    |
-| **Draw & save** | Draw freehand on a screenshot before saving it.                                                                            |
-| **Report bug**  | Capture the game before the dialog opens. Mark up the image, type or dictate a comment, then save the bug or keep a draft. |
+| Button                | What happens                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **Record note**       | Start a spoken observation. Press again to stop. You decide when to take screenshots.                                                   |
+| **Record win**        | Record something that worked particularly well so you know what to keep.                                                                |
+| **Screenshot**        | Add an image to the current recording, or save it separately when you’re not recording.                                                 |
+| **Bookmark**          | Take a screenshot marked for follow-up.                                                                                                 |
+| **Draw & save**       | Draw freehand on a screenshot before saving it.                                                                                         |
+| **Report bug**        | Capture the game before the dialog opens. Mark up the image, type or dictate a comment, then save the bug or keep a draft.              |
 | **Set capture area…** | Choose the source and source-pixel rectangle for screenshots before a session or between shots. **Clear area** resets the saved choice. |
 
 The saved capture target is shown beside **Set capture area…** (which becomes **Change capture

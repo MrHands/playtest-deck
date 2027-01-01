@@ -70,9 +70,9 @@ Build output is under ignored `solution/`; the product is `solution/native/playt
 `share/playtest-deck` layout. Keep the selected Qt kit's `bin` directory on `PATH` for test
 executables and CTest unless the runtime is deployed separately. On Windows, building
 `playtest-deck` and `playtest-deck-probe` runs Qt's `windeployqt` beside the executable. CTest
-covers native storage/session/audio/UI/IPC/CLI/report
-behavior, contract fixtures under `native/testsupport/fixtures/`, and the deployment script checks,
-including the `no-http-listener` package/source check. Never recover real sessions in tests.
+covers native storage/session/audio/UI/IPC/CLI/report behavior, contract fixtures under
+`native/testsupport/fixtures/`, and the deployment script checks, including the `no-http-listener`
+package/source check. Never recover real sessions in tests.
 
 Keep generated files in `solution/` out of Git and never hand-edit them. Run the full suite
 including `deploy-windows-scripts`, `deploy-linux-scripts` and `no-http-listener` where applicable.
@@ -233,9 +233,9 @@ manifest, worker, model manifest and speech fixture. Run installation commands o
 test account.
 
 Build the Flatpak bundle with `cmake --build --preset dev --target package-flatpak` (written under
-`solution/package/flatpak/` as `PlaytestDeck-<version>-x86_64.flatpak` and verified against the CMake
-project version), or directly in the ignored `build/` directory. The bundle installs the generated
-product manifest and AppStream metainfo, so `flatpak info` reports the project version.
+`solution/package/flatpak/` as `PlaytestDeck-<version>-x86_64.flatpak` and verified against the
+CMake project version), or directly in the ignored `build/` directory. The bundle installs the
+generated product manifest and AppStream metainfo, so `flatpak info` reports the project version.
 
 ```sh
 cmake --build --preset dev --target package-flatpak
