@@ -802,3 +802,15 @@ development assets were never staged and unpackaged discovery depended on the wo
   cache returned `{"ok": true, "text": "The quick brown fox jumps over the lazy dog.",
   "language": "en", "device": "cpu", "computeType": "int8"}` with exit code 0. Existing model
   caches, configurations, recordings and failed-transcription retry behavior were preserved.
+
+## Version 0.3.0 Packaging (2027-01-01)
+
+- Bumped the project version to 0.3.0 on explicit user request and created the per-user Windows
+  MSI installer `solution/PlaytestDeck-0.3.0-x64.msi` (133,734,904 bytes) in the matching MSVC 2022
+  environment with private worker runtime `1-python3.12.7`. Verified the staged package manifest and
+  MSI `ProductVersion` both report `0.3.0`.
+- Updated `native/deploy/build-flatpak.sh` to name the Flatpak bundle
+  `PlaytestDeck-<version>-x86_64.flatpak` and updated the README and `AGENTS.md` references. The
+  Flatpak bundle was not built on Windows; `sh -n native/deploy/build-flatpak.sh` passed.
+- CTest passed 13/13 after the version update. No installation, startup change or real-session
+  recovery was performed.

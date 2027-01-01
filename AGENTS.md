@@ -233,14 +233,14 @@ manifest, worker, model manifest and speech fixture. Run installation commands o
 test account.
 
 Build the Flatpak bundle with `cmake --build --preset dev --target package-flatpak` (written under
-`solution/package/flatpak/` and verified against the CMake project version), or directly in the
-ignored `build/` directory. The bundle installs the generated product manifest and AppStream
-metainfo, so `flatpak info` reports the project version.
+`solution/package/flatpak/` as `PlaytestDeck-<version>-x86_64.flatpak` and verified against the CMake
+project version), or directly in the ignored `build/` directory. The bundle installs the generated
+product manifest and AppStream metainfo, so `flatpak info` reports the project version.
 
 ```sh
 cmake --build --preset dev --target package-flatpak
 native/deploy/build-flatpak.sh
-flatpak install --user build/PlaytestDeck-x86_64.flatpak
+flatpak install --user build/PlaytestDeck-<version>-x86_64.flatpak
 flatpak run io.github.MrHands.PlaytestDeck
 flatpak run --command=playtest-deck-cli io.github.MrHands.PlaytestDeck status
 flatpak run --command=playtest-deck-worker io.github.MrHands.PlaytestDeck --mode runtime

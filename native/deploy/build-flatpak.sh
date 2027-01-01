@@ -12,7 +12,6 @@ app_id=io.github.MrHands.PlaytestDeck
 state="$out/flatpak-state"
 build="$out/flatpak-build"
 repo="$out/flatpak-repo"
-bundle="$out/PlaytestDeck-x86_64.flatpak"
 numeric_version=
 if [ -n "$version" ]; then
 	numeric_version=$(printf '%s\n' "$version" | awk -F. '
@@ -51,6 +50,7 @@ if [ ! -f "$metainfo" ] || ! grep -q "<release version=\"$built_version\"" "$met
 	echo "Flatpak metainfo is missing release version $built_version: $metainfo" >&2
 	exit 1
 fi
+bundle="$out/PlaytestDeck-${built_version}-x86_64.flatpak"
 flatpak build-bundle --arch=x86_64 --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
 	"$repo" "$bundle" "$app_id" stable
 echo "Created $bundle (version $built_version)"

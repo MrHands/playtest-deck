@@ -18,7 +18,7 @@ computer. You can use it with a mouse, keyboard shortcuts or a MiraBox.
 ## Your first playtest
 
 1. **Install Playtest Deck.** On Windows, run the MSI installer or open the portable package. On
-   Linux, install the `PlaytestDeck-x86_64.flatpak` bundle from the releases page.
+   Linux, install the `PlaytestDeck-<version>-x86_64.flatpak` bundle from the releases page.
 2. **Create your first project.** Give your game a name. If you use Git, select the repository
    folder to record which revision you tested. Change the project later with **Edit project…** beside
    the project selector; **Manage projects…** opens the full library with the current project
