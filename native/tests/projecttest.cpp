@@ -175,20 +175,25 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 {
 	ProjectFixture fixture;
 	MainWindow window(&fixture.m_projects, fixture.m_controller.get());
+	window.setCapabilities(true, true, true, true);
 	auto* combo = window.findChild<QComboBox*>(QStringLiteral("projectSelector"));
 	auto* emptyState = window.findChild<QWidget*>(QStringLiteral("emptyProjectsState"));
 	auto* createFirst = window.findChild<QPushButton*>(QStringLiteral("createFirstProject"));
 	auto* importConfig = window.findChild<QPushButton*>(QStringLiteral("importExistingConfig"));
 	auto* manage = window.findChild<QPushButton*>(QStringLiteral("manageProjects"));
 	auto* edit = window.findChild<QPushButton*>(QStringLiteral("editProject"));
+	auto* area = window.findChild<QPushButton*>(QStringLiteral("captureAreaButton"));
+	auto* clearArea = window.findChild<QPushButton*>(QStringLiteral("clearCaptureArea"));
 	auto* start = window.findChild<QPushButton*>(QStringLiteral("startSession"));
 	auto* review = window.findChild<QPushButton*>(QStringLiteral("reviewSessions"));
-	QVERIFY(combo && emptyState && createFirst && importConfig && manage && edit && start &&
-			review);
+	QVERIFY(combo && emptyState && createFirst && importConfig && manage && edit && area &&
+			clearArea && start && review);
 	QCOMPARE(combo->count(), 0);
 	QVERIFY(!emptyState->isHidden());
 	QVERIFY(!start->isEnabled());
 	QVERIFY(!edit->isEnabled());
+	QVERIFY(!area->isEnabled());
+	QVERIFY(!clearArea->isEnabled());
 	QVERIFY(review->isEnabled());
 	QVERIFY(createFirst->isEnabled());
 	QVERIFY(importConfig->isEnabled());
@@ -203,6 +208,7 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	QVERIFY(emptyState->isHidden());
 	QVERIFY(start->isEnabled());
 	QVERIFY(edit->isEnabled());
+	QVERIFY(area->isEnabled());
 	QSettings settings;
 	QCOMPARE(settings.value(QStringLiteral("lastProjectId")).toString(), QStringLiteral("demo"));
 
@@ -211,7 +217,112 @@ void ProjectTest::mainWindowEmptyStateAndProjectSelection()
 	QVERIFY(!emptyState->isHidden());
 	QVERIFY(!start->isEnabled());
 	QVERIFY(!edit->isEnabled());
+	QVERIFY(!area->isEnabled());
 	QVERIFY(review->isEnabled());
+}
+
+void ProjectTest::mainWindowCaptureAreaControls()
+{
+	ProjectFixture fixture;
+	deck::ProjectConfig project;
+	project.m_id = QStringLiteral("demo");
+	project.m_label = QStringLiteral("Demo");
+	QVERIFY(fixture.m_controller->createProject(project).m_accepted);
+	MainWindow window(&fixture.m_projects, fixture.m_controller.get());
+	window.setCapabilities(true, true, true, true);
+	auto* area = window.findChild<QPushButton*>(QStringLiteral("captureAreaButton"));
+	auto* summary = window.findChild<QLabel*>(QStringLiteral("captureAreaSummary"));
+	auto* clear = window.findChild<QPushButton*>(QStringLiteral("clearCaptureArea"));
+	auto* retry = window.findChild<QPushButton*>(QStringLiteral("retryCaptureArea"));
+	QVERIFY(area && summary && clear && retry);
+	QCOMPARE(area->text(), QStringLiteral("Set capture area…"));
+	QVERIFY(summary->property("fullText").toString().contains(QStringLiteral("Choose an area")));
+	QVERIFY(area->isEnabled());
+	QVERIFY(!clear->isEnabled());
+	QVERIFY(retry->isHidden());
+
+	deck::CaptureBoundaryConfig boundary;
+	boundary.m_sourceKind = QStringLiteral("window");
+	boundary.m_sourceHint = QStringLiteral(
+		"A very long Firefox window title that should be truncated in the summary"
+	);
+	boundary.m_pixelWidth = 1920;
+	boundary.m_pixelHeight = 1080;
+	boundary.m_scale = 1.5;
+	boundary.m_rectangle = QRect(0, 0, 1920, 1080);
+	boundary.m_fullWindow = true;
+	QString error;
+	QVERIFY2(
+		fixture.m_controller->setProjectBoundary(QStringLiteral("demo"), boundary, std::nullopt, &error),
+		qPrintable(error)
+	);
+	QCOMPARE(area->text(), QStringLiteral("Change capture area…"));
+	QVERIFY(summary->property("fullText").toString().contains(QStringLiteral("1920 × 1080 px")));
+	QVERIFY(summary->property("fullText").toString().contains(QStringLiteral("Full window")));
+	QVERIFY(summary->toolTip().contains(QStringLiteral("Source-pixel bounds")));
+	QVERIFY(summary->toolTip().contains(QStringLiteral("scale")));
+	QVERIFY(summary->accessibleName().contains(QStringLiteral("Firefox")));
+	QVERIFY(clear->isEnabled());
+
+	QSignalSpy requested(&window, &MainWindow::captureAreaRequested);
+	area->click();
+	QCOMPARE(requested.count(), 1);
+	QCOMPARE(requested.at(0).at(0).toString(), QStringLiteral("demo"));
+
+	window.setCaptureAreaConfigurationActive(true, QStringLiteral("demo"));
+	QVERIFY(!area->isEnabled());
+	QVERIFY(!clear->isEnabled());
+	QVERIFY(summary->property("fullText").toString().contains(QStringLiteral("Selecting")));
+	window.setCaptureAreaConfigurationActive(false, QStringLiteral("demo"));
+	QVERIFY(area->isEnabled());
+	QVERIFY(clear->isEnabled());
+
+	clear->click();
+	QVERIFY(!fixture.m_projects.boundary(QStringLiteral("demo")).has_value());
+	QCOMPARE(area->text(), QStringLiteral("Set capture area…"));
+	QVERIFY(!clear->isEnabled());
+
+	QVERIFY(fixture.m_controller->setProjectBoundary(
+		QStringLiteral("demo"), boundary, std::nullopt, &error
+	));
+	window.setCapabilities(false, false, false, false);
+	QVERIFY(!area->isEnabled());
+	QVERIFY(clear->isEnabled());
+	window.setCapabilities(true, true, true, true);
+
+	fixture.m_projects.setAtomicWriter(
+		[](const QString&, const QByteArray&, QString* writerError)
+		{
+			if (writerError)
+			{
+				*writerError = QStringLiteral("Simulated write failure");
+			}
+			return false;
+		}
+	);
+	deck::CaptureBoundaryConfig retryBoundary = boundary;
+	retryBoundary.m_sourceHint = QStringLiteral("Retry Window");
+	window.showCaptureAreaRetry(
+		QStringLiteral("demo"),
+		retryBoundary,
+		false,
+		fixture.m_controller->projectBoundaryGeneration(QStringLiteral("demo")),
+		QStringLiteral("Simulated write failure")
+	);
+	QVERIFY(!retry->isHidden());
+	retry->click();
+	QVERIFY(!retry->isHidden());
+	QCOMPARE(
+		fixture.m_projects.boundary(QStringLiteral("demo"))->m_sourceHint,
+		boundary.m_sourceHint
+	);
+	fixture.m_projects.setAtomicWriter({});
+	retry->click();
+	QVERIFY(retry->isHidden());
+	QCOMPARE(
+		fixture.m_projects.boundary(QStringLiteral("demo"))->m_sourceHint,
+		QStringLiteral("Retry Window")
+	);
 }
 
 void ProjectTest::directEditAndManagePreselectProject()

@@ -15,5 +15,9 @@ private slots:
 	void captureServiceCancelIgnoresLateCallbacks();
 	void captureServiceInteractiveSelectionAndCancellation();
 	void captureServiceSourceFailureAndTimeout();
+	void captureConfigurationPreselectsAndCommits();
+	void captureConfigurationCancelFailureAndMissingSource();
+	void captureConfigurationStaleCallbacksAndSerialization();
+	void captureFirstShotUsesBoundaryCommitter();
 	void selectorMapsLogicalPreviewToSourcePixels();
 };

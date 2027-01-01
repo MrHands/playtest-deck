@@ -38,7 +38,9 @@ BugDialog::BugDialog(
 	layout->addWidget(notice);
 	m_captureStatus = new QLabel;
 	m_captureStatus->setWordWrap(true);
-	m_captureStatus->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+	m_captureStatus->setStyleSheet(QStringLiteral(
+		"color: #ffffff; background-color: #7a1c14; border-radius: 4px; padding: 4px;"
+	));
 	layout->addWidget(m_captureStatus);
 	m_canvas = new DrawingCanvas(QImage(), this);
 	layout->addWidget(m_canvas, 1);
@@ -109,7 +111,10 @@ BugDialog::BugDialog(
 
 	m_message = new QLabel;
 	m_message->setWordWrap(true);
-	m_message->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+	m_message->setStyleSheet(QStringLiteral(
+		"color: #ffffff; background-color: #7a1c14; border-radius: 4px; padding: 6px; "
+		"font-weight: 600;"
+	));
 	layout->addWidget(m_message);
 
 	auto* buttons = new QDialogButtonBox;
@@ -309,8 +314,10 @@ void BugDialog::refreshFromState()
 					(draft->m_capture.m_error.isEmpty()
 						 ? QStringLiteral("the original instant is unavailable")
 						 : draft->m_capture.m_error);
-			m_captureStatus->setText(message);
-			m_captureStatus->setStyleSheet(QStringLiteral("color: #ffb4a8;"));
+			m_captureStatus->setText(QStringLiteral("⚠ ") + message);
+			m_captureStatus->setStyleSheet(QStringLiteral(
+				"color: #ffffff; background-color: #7a1c14; border-radius: 4px; padding: 4px;"
+			));
 			m_retryCapture->setEnabled(draft->m_capture.m_status != QStringLiteral("pending"));
 		}
 	}
@@ -456,7 +463,7 @@ void BugDialog::onDictate()
 	const auto result = m_controller->execute(command);
 	if (!result.m_accepted)
 	{
-		m_message->setText(result.m_error);
+		m_message->setText(QStringLiteral("⚠ ") + result.m_error);
 	}
 	refreshFromState();
 }
@@ -465,7 +472,11 @@ void BugDialog::onRetryCapture()
 {
 	if (!m_controller->retryDraftCapture(m_draftId))
 	{
-		m_message->setText(QStringLiteral("Capture is already in progress."));
+		m_message->setText(
+			m_controller->isCaptureAreaSelectionActive()
+				? QStringLiteral("⚠ Finish or cancel the capture area selection first.")
+				: QStringLiteral("⚠ Capture is already in progress.")
+		);
 	}
 	refreshFromState();
 }
@@ -479,7 +490,7 @@ void BugDialog::onSaveBug()
 	const auto result = m_controller->execute(command);
 	if (!result.m_accepted)
 	{
-		m_message->setText(result.m_error);
+		m_message->setText(QStringLiteral("⚠ ") + result.m_error);
 		return;
 	}
 	accept();
@@ -494,7 +505,7 @@ void BugDialog::onSaveDraft()
 	const auto result = m_controller->execute(command);
 	if (!result.m_accepted)
 	{
-		m_message->setText(result.m_error);
+		m_message->setText(QStringLiteral("⚠ ") + result.m_error);
 		return;
 	}
 	accept();

@@ -322,6 +322,21 @@ CaptureSelector::CaptureSelector(const QImage& frozenFrame, bool allowFullWindow
 	updateReadout();
 }
 
+void CaptureSelector::setInitialSelection(const QRect& pixels, bool fullWindow)
+{
+	if (fullWindow && m_fullWindow->isEnabled())
+	{
+		m_fullWindow->setChecked(true);
+		m_canvas->setFullWindow(true);
+		m_canvas->setEnabled(false);
+	}
+	else if (pixels.isValid() && !pixels.isEmpty())
+	{
+		m_canvas->setSelectionPixels(pixels);
+	}
+	updateReadout();
+}
+
 QRect CaptureSelector::selectedPixels() const
 {
 	return m_canvas->selectedPixels();

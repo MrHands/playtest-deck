@@ -2318,4 +2318,48 @@ void SessionTest::projectConflictKeepsTranscriptionAndDraftProtected()
 	QVERIFY(!draftConflict.m_orphaned);
 }
 
+void SessionTest::captureAreaSelectionBlocksCaptureCommands()
+{
+	Fixture fixture;
+	QVERIFY(fixture.m_controller->execute(fixture.start()).m_accepted);
+	QVERIFY(fixture.m_controller->execute(fixture.toggle()).m_accepted);
+	QVERIFY(!fixture.m_activeRecordingJob.isEmpty());
+	fixture.m_controller->setCaptureAreaSelectionActive(true, QStringLiteral("demo"));
+	const auto photo = fixture.m_controller->execute(fixture.capture());
+	QCOMPARE(photo.m_statusCode, 409);
+	QVERIFY(photo.m_error.contains(QStringLiteral("capture area")));
+	const auto bug = fixture.m_controller->execute(
+		fixture.command(deck::CommandType::ReportBug, QStringLiteral("demo"))
+	);
+	QCOMPARE(bug.m_statusCode, 409);
+	QVERIFY(bug.m_error.contains(QStringLiteral("capture area")));
+	const auto stop = fixture.m_controller->execute(fixture.toggle());
+	QVERIFY2(stop.m_accepted, qPrintable(stop.m_error));
+	QVERIFY(!fixture.m_stops.isEmpty());
+	fixture.m_controller->setCaptureAreaSelectionActive(false);
+	const auto snapshot = fixture.m_controller->execute(fixture.capture());
+	QVERIFY2(snapshot.m_accepted, qPrintable(snapshot.m_error));
+
+	QString error;
+	deck::CaptureBoundaryConfig boundary;
+	boundary.m_sourceKind = QStringLiteral("window");
+	boundary.m_sourceHint = QStringLiteral("Target");
+	boundary.m_pixelWidth = 640;
+	boundary.m_pixelHeight = 360;
+	boundary.m_scale = 1.0;
+	boundary.m_rectangle = QRect(0, 0, 640, 360);
+	boundary.m_fullWindow = true;
+	const quint64 generation = fixture.m_controller->projectBoundaryGeneration(QStringLiteral("demo"));
+	QVERIFY2(
+		fixture.m_controller->setProjectBoundary(
+			QStringLiteral("demo"), boundary, std::nullopt, &error
+		),
+		qPrintable(error)
+	);
+	QVERIFY(!fixture.m_controller->setProjectBoundary(
+		QStringLiteral("demo"), boundary, generation, &error
+	));
+	QVERIFY(error.contains(QStringLiteral("changed")));
+}
+
 QTEST_MAIN(SessionTest)

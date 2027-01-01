@@ -18,6 +18,7 @@ public:
 		const QImage& frozenFrame, bool allowFullWindow = false, QWidget* parent = nullptr
 	);
 
+	void setInitialSelection(const QRect& pixels, bool fullWindow = false);
 	QRect selectedPixels() const;
 	bool fullWindowSelected() const;
 

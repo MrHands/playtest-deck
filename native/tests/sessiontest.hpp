@@ -42,4 +42,5 @@ private slots:
 	void projectConflictAllowsSettingsAfterOrphanedRestart();
 	void projectConflictKeepsLiveGitAndRecoveryProtected();
 	void projectConflictKeepsTranscriptionAndDraftProtected();
+	void captureAreaSelectionBlocksCaptureCommands();
 };

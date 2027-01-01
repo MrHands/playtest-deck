@@ -11,6 +11,7 @@ private slots:
 	void editorCreatesValidatesAndClearsBoundary();
 	void mainWindowEmptyStateAndProjectSelection();
 	void directEditAndManagePreselectProject();
+	void mainWindowCaptureAreaControls();
 	void mainWindowRetrySaveAppearsAfterFailure();
 	void speechSettingsPanelReachesReadyWithFakeWorker();
 

@@ -6,8 +6,37 @@
 
 #include "capturesourcepicker.hpp"
 
+namespace
+{
+	bool sameSource(
+		const deck::CaptureSourceOption& first, const deck::CaptureSourceOption& second
+	)
+	{
+		if (first.m_kind != second.m_kind)
+		{
+			return false;
+		}
+		if ((first.m_kind == deck::CaptureSourceKind::NativeWindow ||
+			 first.m_kind == deck::CaptureSourceKind::NativeDisplay) &&
+			first.m_nativeId != 0 && second.m_nativeId != 0)
+		{
+			return first.m_nativeId == second.m_nativeId;
+		}
+		return first.m_hint == second.m_hint;
+	}
+} // namespace
+
 CaptureSourcePicker::CaptureSourcePicker(
 	const QVector<deck::CaptureSourceOption>& options, QWidget* parent
+)
+	: CaptureSourcePicker(options, std::nullopt, parent)
+{
+}
+
+CaptureSourcePicker::CaptureSourcePicker(
+	const QVector<deck::CaptureSourceOption>& options,
+	const std::optional<deck::CaptureSourceOption>& preselected,
+	QWidget* parent
 )
 	: QDialog(parent), m_options(options)
 {
@@ -27,9 +56,21 @@ CaptureSourcePicker::CaptureSourcePicker(
 		auto* item = new QListWidgetItem(option.m_label, m_list);
 		item->setToolTip(option.m_hint);
 	}
+	int preselectedRow = 0;
+	if (preselected)
+	{
+		for (int index = 0; index < m_options.size(); ++index)
+		{
+			if (sameSource(m_options.at(index), *preselected))
+			{
+				preselectedRow = index;
+				break;
+			}
+		}
+	}
 	if (!m_options.isEmpty())
 	{
-		m_list->setCurrentRow(0);
+		m_list->setCurrentRow(preselectedRow);
 	}
 	layout->addWidget(m_list, 1);
 	auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);

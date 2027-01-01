@@ -22,6 +22,7 @@
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QScrollArea>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -260,6 +261,25 @@ MainWindow::MainWindow(
 	keysLayout->addWidget(m_bookmarkButton, 1, 2);
 	keysLayout->addWidget(m_reportButton, 1, 3);
 	keysLayout->addWidget(m_drawButton, 2, 0);
+	m_captureAreaButton = makeDeckButton(
+		QStringLiteral("Set capture area…"), QStringLiteral("#ffd166"), QStringLiteral("◫")
+	);
+	m_captureAreaButton->setObjectName(QStringLiteral("captureAreaButton"));
+	keysLayout->addWidget(m_captureAreaButton, 2, 1);
+	auto* areaSummary = new QWidget;
+	areaSummary->setObjectName(QStringLiteral("captureAreaSummaryWidget"));
+	auto* areaLayout = new QHBoxLayout(areaSummary);
+	areaLayout->setContentsMargins(0, 0, 0, 0);
+	m_captureAreaLabel = new QLabel;
+	m_captureAreaLabel->setObjectName(QStringLiteral("captureAreaSummary"));
+	m_captureAreaLabel->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	m_captureAreaLabel->setMinimumWidth(0);
+	m_captureAreaLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	areaLayout->addWidget(m_captureAreaLabel, 1);
+	m_clearAreaButton = new QPushButton(QStringLiteral("Clear area"));
+	m_clearAreaButton->setObjectName(QStringLiteral("clearCaptureArea"));
+	areaLayout->addWidget(m_clearAreaButton);
+	keysLayout->addWidget(areaSummary, 2, 2, 1, 2);
 	layout->addLayout(keysLayout);
 
 	auto* tools = new QHBoxLayout;
@@ -321,6 +341,10 @@ MainWindow::MainWindow(
 	m_retrySaveButton->setObjectName(QStringLiteral("retrySave"));
 	m_retrySaveButton->setVisible(false);
 	noticeRow->addWidget(m_retrySaveButton);
+	m_retryAreaButton = new QPushButton(QStringLiteral("Retry"));
+	m_retryAreaButton->setObjectName(QStringLiteral("retryCaptureArea"));
+	m_retryAreaButton->setVisible(false);
+	noticeRow->addWidget(m_retryAreaButton);
 	noticeLayout->addLayout(noticeRow);
 	m_noticeDetails = new QLabel;
 	m_noticeDetails->setObjectName(QStringLiteral("noticeDetails"));
@@ -339,6 +363,12 @@ MainWindow::MainWindow(
 			command.m_type = deck::CommandType::RetrySave;
 			execute(command);
 		}
+	);
+	connect(
+		m_retryAreaButton,
+		&QPushButton::clicked,
+		this,
+		&MainWindow::onRetryCaptureArea
 	);
 	connect(
 		m_noticeDetailsButton,
@@ -393,6 +423,8 @@ MainWindow::MainWindow(
 	connect(m_history, &QListWidget::itemSelectionChanged, this, &MainWindow::onHistorySelected);
 	connect(m_editProjectButton, &QPushButton::clicked, this, &MainWindow::openEditProject);
 	connect(m_manageProjectsButton, &QPushButton::clicked, this, &MainWindow::openManageProjects);
+	connect(m_captureAreaButton, &QPushButton::clicked, this, &MainWindow::onCaptureAreaClicked);
+	connect(m_clearAreaButton, &QPushButton::clicked, this, &MainWindow::onClearCaptureArea);
 	connect(
 		m_createFirstProjectButton, &QPushButton::clicked, this, &MainWindow::openCreateProject
 	);
@@ -414,6 +446,10 @@ MainWindow::MainWindow(
 			else
 			{
 				settings.setValue(QStringLiteral("lastProjectId"), selected);
+			}
+			if (m_captureAreaConfigurationActive)
+			{
+				emit captureAreaCancelRequested();
 			}
 			refresh();
 		}
@@ -535,6 +571,11 @@ void MainWindow::setNotice(const QString& text, bool error, const QString& detai
 	m_noticeDetails->setVisible(false);
 	m_noticeDetailsButton->setVisible(!details.isEmpty());
 	m_noticeDetailsButton->setText(QStringLiteral("Details"));
+	m_retryAreaButton->setVisible(false);
+	m_retryAreaProject.clear();
+	m_retryAreaBoundary = {};
+	m_retryAreaClear = false;
+	m_retryAreaGeneration = 0;
 	m_noticeBanner->setVisible(
 		!text.isEmpty() || !details.isEmpty() || m_retrySaveButton->isVisible()
 	);
@@ -1194,8 +1235,229 @@ void MainWindow::refresh()
 			m_feed->addItem(entryText(entries.at(index).toObject()));
 		}
 	}
+	updateCaptureAreaSummary();
 	updateState();
 	updateHistory();
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event)
+{
+	QWidget::resizeEvent(event);
+	updateCaptureAreaSummary();
+}
+
+void MainWindow::setCaptureAreaConfigurationActive(bool active, const QString& projectId)
+{
+	m_captureAreaConfigurationActive = active;
+	m_captureAreaConfigurationProject = active ? projectId : QString();
+	if (active)
+	{
+		const auto project = m_projects->project(projectId);
+		const QString label = project && !project->m_label.isEmpty() ? project->m_label : projectId;
+		setNotice(QStringLiteral("Selecting a capture area for %1. Confirm or cancel before it "
+								 "replaces the saved area.")
+					  .arg(label));
+	}
+	updateCaptureAreaSummary();
+}
+
+void MainWindow::captureAreaConfigurationFinished(
+	const QString& projectId,
+	bool accepted,
+	const deck::CaptureBoundaryConfig& boundary,
+	const QString& error
+)
+{
+	setCaptureAreaConfigurationActive(false, projectId);
+	if (accepted)
+	{
+		const auto project = m_projects->project(projectId);
+		const QString label = project && !project->m_label.isEmpty() ? project->m_label : projectId;
+		setNotice(QStringLiteral("Capture area updated for %1.").arg(label));
+		return;
+	}
+	if (!error.isEmpty())
+	{
+		showCaptureAreaRetry(projectId, boundary, false, m_areaRequestGeneration, error);
+	}
+}
+
+void MainWindow::showCaptureAreaRetry(
+	const QString& projectId,
+	const deck::CaptureBoundaryConfig& boundary,
+	bool clear,
+	quint64 generation,
+	const QString& error
+)
+{
+	setNotice(error, true);
+	m_retryAreaProject = projectId;
+	m_retryAreaBoundary = boundary;
+	m_retryAreaClear = clear;
+	m_retryAreaGeneration = generation;
+	m_retryAreaButton->setVisible(true);
+	m_noticeBanner->setVisible(true);
+}
+
+void MainWindow::onCaptureAreaClicked()
+{
+	if (!m_captureAvailable)
+	{
+		setNotice(QStringLiteral("Capture is not available in this build. Project editing and "
+								 "clearing the saved area remain available."),
+				  true);
+		return;
+	}
+	const QString projectId = activeProjectId();
+	if (projectId.isEmpty() || !m_projects->project(projectId))
+	{
+		setNotice(QStringLiteral("Select a project first."), true);
+		return;
+	}
+	m_areaRequestGeneration = m_controller->projectBoundaryGeneration(projectId);
+	emit captureAreaRequested(projectId);
+}
+
+void MainWindow::onClearCaptureArea()
+{
+	const QString projectId = activeProjectId();
+	if (projectId.isEmpty())
+	{
+		return;
+	}
+	const quint64 generation = m_controller->projectBoundaryGeneration(projectId);
+	QString error;
+	if (!m_controller->clearProjectBoundary(projectId, &error))
+	{
+		showCaptureAreaRetry(
+			projectId,
+			{},
+			true,
+			generation,
+			error.isEmpty() ? QStringLiteral("Could not clear capture area.") : error
+		);
+		return;
+	}
+	setNotice(QStringLiteral("Capture area cleared. The next screenshot will ask for a new area."
+	));
+	updateCaptureAreaSummary();
+}
+
+void MainWindow::onRetryCaptureArea()
+{
+	if (m_retryAreaProject.isEmpty())
+	{
+		return;
+	}
+	const QString projectId = m_retryAreaProject;
+	const bool clear = m_retryAreaClear;
+	const deck::CaptureBoundaryConfig boundary = m_retryAreaBoundary;
+	const quint64 generation = m_retryAreaGeneration;
+	QString error;
+	const bool ok = clear
+		? m_controller->clearProjectBoundary(projectId, &error)
+		: m_controller->setProjectBoundary(projectId, boundary, generation, &error);
+	if (!ok)
+	{
+		showCaptureAreaRetry(
+			projectId,
+			boundary,
+			clear,
+			generation,
+			error.isEmpty() ? QStringLiteral("Could not save capture area.") : error
+		);
+		return;
+	}
+	m_retryAreaProject.clear();
+	m_retryAreaButton->setVisible(false);
+	setNotice(clear ? QStringLiteral("Capture area cleared. The next screenshot will ask for a "
+									 "new area.")
+					: QStringLiteral("Capture area updated."));
+	updateCaptureAreaSummary();
+}
+
+void MainWindow::updateCaptureAreaSummary()
+{
+	if (!m_captureAreaButton || !m_captureAreaLabel || !m_clearAreaButton)
+	{
+		return;
+	}
+	const QString projectId = activeProjectId();
+	const bool hasProject =
+		!projectId.isEmpty() && m_projects->project(projectId).has_value();
+	const auto boundary = hasProject ? m_projects->boundary(projectId) : std::nullopt;
+	const bool valid = boundary.has_value() && boundary->isValid();
+	m_captureAreaButton->setEnabled(
+		hasProject && m_captureAvailable && !m_captureAreaConfigurationActive
+	);
+	m_captureAreaButton->setText(
+		valid ? QStringLiteral("Change capture area…") : QStringLiteral("Set capture area…")
+	);
+	if (!m_captureAvailable)
+	{
+		m_captureAreaButton->setToolTip(QStringLiteral(
+			"Capture is not available in this build. Project editing and clearing the saved "
+			"area remain available."
+		));
+	}
+	else if (m_captureAreaConfigurationActive)
+	{
+		m_captureAreaButton->setToolTip(QStringLiteral("Selecting a capture area…"));
+	}
+	else
+	{
+		m_captureAreaButton->setToolTip(QString());
+	}
+	m_clearAreaButton->setEnabled(
+		hasProject && valid && !m_captureAreaConfigurationActive
+	);
+	QString fullText;
+	QString details;
+	if (m_captureAreaConfigurationActive)
+	{
+		fullText = QStringLiteral("Selecting capture area…");
+		details = QStringLiteral("Confirm or cancel the preview before it replaces the saved area.");
+	}
+	else if (!valid)
+	{
+		fullText = QStringLiteral("Choose an area before your first screenshot");
+		details = QStringLiteral(
+			"Set capture area selects the source, source-pixel rectangle and full-window mode "
+			"for this project."
+		);
+	}
+	else
+	{
+		const int width = boundary->m_rectangle.width();
+		const int height = boundary->m_rectangle.height();
+		const QString source = boundary->m_sourceHint.isEmpty() ? QStringLiteral("Source")
+																: boundary->m_sourceHint;
+		fullText = QStringLiteral("%1 · %2 × %3 px · %4")
+					   .arg(source)
+					   .arg(width)
+					   .arg(height)
+					   .arg(boundary->m_fullWindow ? QStringLiteral("Full window")
+												   : QStringLiteral("Rectangle"));
+		details = QStringLiteral("%1 · %2\nSource-pixel bounds: %3, %4 · %5 × %6 px · %7 × %8 "
+								 "px source · scale %9")
+					  .arg(boundary->m_sourceKind, boundary->m_sourceHint)
+					  .arg(boundary->m_rectangle.x())
+					  .arg(boundary->m_rectangle.y())
+					  .arg(boundary->m_rectangle.width())
+					  .arg(boundary->m_rectangle.height())
+					  .arg(boundary->m_pixelWidth)
+					  .arg(boundary->m_pixelHeight)
+					  .arg(boundary->m_scale);
+	}
+	m_captureAreaFullText = fullText;
+	const int available = qMax(80, m_captureAreaLabel->width());
+	m_captureAreaLabel->setText(
+		m_captureAreaLabel->fontMetrics().elidedText(fullText, Qt::ElideRight, available)
+	);
+	m_captureAreaLabel->setToolTip(valid ? (fullText + QLatin1Char('\n') + details) : details);
+	m_captureAreaLabel->setAccessibleName(fullText);
+	m_captureAreaLabel->setAccessibleDescription(details);
+	m_captureAreaLabel->setProperty("fullText", fullText);
 }
 
 void MainWindow::showReportPreview()

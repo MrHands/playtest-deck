@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDateTime>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -341,6 +342,7 @@ int main(int argc, char** argv)
 	);
 	deck::CaptureStream captureStream;
 	deck::CaptureService captureService(&captureStream);
+	QPointer<QDialog> captureAreaDialog;
 	QObject::connect(
 		&controller,
 		&deck::SessionController::captureRequested,
@@ -359,23 +361,87 @@ int main(int argc, char** argv)
 		&controller,
 		&deck::SessionController::cancelCapture
 	);
+	captureService.setBoundaryCommitter(
+		[&controller](
+			const QString& projectId,
+			const deck::CaptureBoundaryConfig& boundary,
+			quint64 generation,
+			bool,
+			QString* error
+		)
+		{
+			return controller.setProjectBoundary(projectId, boundary, generation, error);
+		}
+	);
 	QObject::connect(
 		&captureService,
-		&deck::CaptureService::boundarySelected,
-		&captureService,
-		[&projects, &tray](const QString& project, const deck::CaptureBoundaryConfig& boundary)
+		&deck::CaptureService::boundarySaveFailed,
+		&window,
+		[&window](
+			const QString& projectId,
+			const deck::CaptureBoundaryConfig& boundary,
+			quint64 generation,
+			const QString& error
+		)
 		{
-			projects.setBoundary(project, boundary);
-			QString saveError;
-			if (!projects.save(&saveError))
-			{
-				tray.showMessage(
-					QStringLiteral("Playtest Deck"),
-					QStringLiteral("Could not save capture boundary: ") + saveError,
-					QStringLiteral("error")
-				);
-			}
+			window.showCaptureAreaRetry(projectId, boundary, false, generation, error);
 		}
+	);
+	QObject::connect(
+		&window,
+		&MainWindow::captureAreaRequested,
+		&captureService,
+		[&projects, &controller, &captureService](const QString& projectId)
+		{
+			deck::CaptureConfigurationRequest request;
+			request.m_project = projectId;
+			request.m_generation = controller.projectBoundaryGeneration(projectId);
+			if (const auto boundary = projects.boundary(projectId);
+				boundary && boundary->isValid())
+			{
+				request.m_boundary = *boundary;
+				request.m_hasBoundary = true;
+			}
+			captureService.configureBoundary(request);
+		}
+	);
+	QObject::connect(
+		&window,
+		&MainWindow::captureAreaCancelRequested,
+		&captureService,
+		&deck::CaptureService::cancelConfiguration
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::boundaryConfigurationStarted,
+		&window,
+		[&controller, &window](const QString& projectId, const QString&)
+		{
+			controller.setCaptureAreaSelectionActive(true, projectId);
+			window.setCaptureAreaConfigurationActive(true, projectId);
+		}
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::boundaryConfigurationFinished,
+		&window,
+		[&controller, &window](
+			const QString& projectId,
+			const QString&,
+			bool accepted,
+			const deck::CaptureBoundaryConfig& boundary,
+			const QString& error
+		)
+		{
+			controller.setCaptureAreaSelectionActive(false, projectId);
+			window.captureAreaConfigurationFinished(projectId, accepted, boundary, error);
+		}
+	);
+	QObject::connect(
+		&controller,
+		&deck::SessionController::activeSessionChanged,
+		&captureService,
+		&deck::CaptureService::cancelConfiguration
 	);
 	captureService.setSourceChooser(
 		[&window, &controller](
@@ -414,6 +480,88 @@ int main(int argc, char** argv)
 			else
 			{
 				done(false, QRect(), false);
+			}
+		}
+	);
+	captureService.setConfigurationSourceChooser(
+		[&window, &captureAreaDialog](
+			const QVector<deck::CaptureSourceOption>& options,
+			const std::optional<deck::CaptureSourceOption>& preselected,
+			std::function<void(std::optional<deck::CaptureSourceOption>)> done
+		)
+		{
+			CaptureSourcePicker picker(options, preselected, &window);
+			captureAreaDialog = &picker;
+			const int result = picker.exec();
+			captureAreaDialog = nullptr;
+			if (result == QDialog::Accepted)
+			{
+				done(picker.selectedSource());
+			}
+			else
+			{
+				done(std::nullopt);
+			}
+		}
+	);
+	captureService.setConfigurationSelectionProvider(
+		[&window, &captureAreaDialog](
+			const QImage& frozenFrame,
+			bool allowFullWindow,
+			const QRect& initialRect,
+			bool initialFullWindow,
+			std::function<void(bool, QRect, bool)> done
+		)
+		{
+			CaptureSelector selector(frozenFrame, allowFullWindow, &window);
+			selector.setInitialSelection(initialRect, initialFullWindow);
+			captureAreaDialog = &selector;
+			const int result = selector.exec();
+			captureAreaDialog = nullptr;
+			if (result == QDialog::Accepted)
+			{
+				done(true, selector.selectedPixels(), selector.fullWindowSelected());
+			}
+			else
+			{
+				done(false, QRect(), false);
+			}
+		}
+	);
+	QObject::connect(
+		&captureService,
+		&deck::CaptureService::boundaryConfigurationFinished,
+		&window,
+		[&captureAreaDialog](
+			const QString&,
+			const QString&,
+			bool,
+			const deck::CaptureBoundaryConfig&,
+			const QString&
+		)
+		{
+			if (captureAreaDialog)
+			{
+				captureAreaDialog->reject();
+			}
+		}
+	);
+	bool hiddenForPreview = false;
+	captureService.setPreviewWindowHook(
+		[&window, &hiddenForPreview](bool hidden)
+		{
+			if (hidden)
+			{
+				if (window.isVisible())
+				{
+					hiddenForPreview = true;
+					window.hide();
+				}
+			}
+			else if (hiddenForPreview)
+			{
+				hiddenForPreview = false;
+				window.show();
 			}
 		}
 	);
@@ -716,6 +864,7 @@ int main(int argc, char** argv)
 			return true;
 		}
 		controller.beginShutdown();
+		captureService.cancelConfiguration();
 		if (!captureService.activeJobId().isEmpty())
 		{
 			captureService.cancel(captureService.activeJobId());

@@ -10,6 +10,7 @@ class QFrame;
 class QLabel;
 class QListWidget;
 class QPushButton;
+class QResizeEvent;
 class QTextBrowser;
 class QWidget;
 
@@ -33,6 +34,20 @@ public:
 	void prepareQuit();
 	bool editEveryScreenshot(const QString& projectId) const;
 	void refresh();
+	void setCaptureAreaConfigurationActive(bool active, const QString& projectId);
+	void captureAreaConfigurationFinished(
+		const QString& projectId,
+		bool accepted,
+		const deck::CaptureBoundaryConfig& boundary,
+		const QString& error
+	);
+	void showCaptureAreaRetry(
+		const QString& projectId,
+		const deck::CaptureBoundaryConfig& boundary,
+		bool clear,
+		quint64 generation,
+		const QString& error
+	);
 
 public slots:
 	void showAndRaise();
@@ -43,9 +58,12 @@ public slots:
 signals:
 	void quitRequested();
 	void diagnosticsRequested();
+	void captureAreaRequested(const QString& projectId);
+	void captureAreaCancelRequested();
 
 protected:
 	void closeEvent(QCloseEvent* event) override;
+	void resizeEvent(QResizeEvent* event) override;
 
 private slots:
 	void onStart();
@@ -76,6 +94,10 @@ private:
 	bool promptSpeechSetupForDictation();
 	QString activeProjectId() const;
 	void setNotice(const QString& text, bool error = false, const QString& details = QString());
+	void onCaptureAreaClicked();
+	void onClearCaptureArea();
+	void onRetryCaptureArea();
+	void updateCaptureAreaSummary();
 
 	deck::ProjectStore* m_projects;
 	deck::SessionController* m_controller;
@@ -85,6 +107,7 @@ private:
 	QLabel* m_elapsedLabel;
 	QLabel* m_pendingLabel;
 	QLabel* m_sharingLabel;
+	QLabel* m_captureAreaLabel;
 	QFrame* m_noticeBanner;
 	QLabel* m_noticeIcon;
 	QLabel* m_noticeLabel;
@@ -102,8 +125,11 @@ private:
 	QPushButton* m_hideButton;
 	QPushButton* m_settingsButton;
 	QPushButton* m_retrySaveButton;
+	QPushButton* m_retryAreaButton;
 	QPushButton* m_editProjectButton;
 	QPushButton* m_manageProjectsButton;
+	QPushButton* m_captureAreaButton;
+	QPushButton* m_clearAreaButton;
 	QPushButton* m_createFirstProjectButton;
 	QPushButton* m_importConfigButton;
 	QWidget* m_emptyState;
@@ -116,4 +142,12 @@ private:
 	bool m_bugAvailable = false;
 	bool m_trayAvailable = true;
 	bool m_allowClose = false;
+	bool m_captureAreaConfigurationActive = false;
+	QString m_captureAreaConfigurationProject;
+	QString m_captureAreaFullText;
+	QString m_retryAreaProject;
+	deck::CaptureBoundaryConfig m_retryAreaBoundary;
+	bool m_retryAreaClear = false;
+	quint64 m_retryAreaGeneration = 0;
+	quint64 m_areaRequestGeneration = 0;
 };
